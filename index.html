@@ -49,6 +49,7 @@ svg text{font-family:var(--b);user-select:none}
 .names{display:grid;gap:.35rem}.names div{display:flex;gap:.4rem}.names button{flex:none;font-size:.9rem;padding:.4rem .7rem}
 .small{font-size:.92rem;margin:.35rem 0 0}
 @media(max-width:820px){#start .in{grid-template-columns:minmax(0,1fr)}#sky .moon{display:none}}
+@media(max-aspect-ratio:3/2){#sky .moon{display:none}}
 @media(min-width:821px) and (max-height:720px){#start h1{font-size:3.6rem}#start .tale{max-width:23rem;margin-top:.6rem}}
 </style>
 <section id="start" aria-label="Start screen">
@@ -70,9 +71,9 @@ svg text{font-family:var(--b);user-select:none}
    <ul id="crewlist"></ul>
    <fieldset><legend>Game length</legend><div class="seg" id="len"></div></fieldset>
    <fieldset><legend>Clock</legend><div class="seg" id="lim"></div></fieldset>
-   <p class="row"><button class="go" id="begin">Start for everyone</button><button type="button" id="invite">Copy invite link</button></p>
+   <p class="row"><button class="go" id="begin">Start for everyone</button><button type="button" id="invite">Copy invite link</button><button type="button" id="bClear">Clear the lobby</button></p>
    <p class="small">Everyone who opens the link lands here. Starting starts it for the whole crew, and latecomers can still jump in.</p>
-   <p class="small">Split up or pile onto one puzzle. You see each other's clicks either way. Wrong locks cost 30 seconds, hints cost minutes, and there is no sound, so get on a call.</p></div>
+   <p class="small">Split up or pile onto one puzzle. You see each other's clicks either way. Wrong locks cost 15 seconds, the first nudge on each puzzle is free, and there is no sound, so get on a call.</p></div>
  </form>
 </div>
 </section>
@@ -107,7 +108,7 @@ svg text{font-family:var(--b);user-select:none}
   <nav id="rooms" aria-label="Rooms"></nav>
   <span id="pen" aria-live="polite"></span>
   <span id="clock" role="timer"></span>
-  <button id="bHint">Hint</button><button id="bCard">My card</button><button id="bNote">Notes</button><button id="bPause">Pause</button>
+  <button id="bHint">Hint</button><button id="bCard">My card</button><button id="bNote">Notes</button><button id="bPause">Pause</button><button id="bReset">Reset</button>
  </header>
  <div id="crew" aria-label="Crew"></div>
  <div id="stage"><svg id="scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet"></svg></div>
@@ -151,8 +152,8 @@ svg [data-k]{cursor:pointer}
 #rooms button.new{background:var(--clem);color:var(--ink)}
 #crewlist{list-style:none;margin:0 0 .9rem;padding:0;display:flex;flex-wrap:wrap;gap:.4rem}#crewlist li{background:var(--wine);color:#fff;font-weight:700;border-radius:1rem;padding:.3rem .9rem}
 #notes textarea{flex:1 1 40%}#onotes{flex:1 1 50%;overflow:auto}#onotes .note{background:var(--frost)}
-#pause,#end{position:fixed;inset:0;background:var(--cran);z-index:10;display:grid;place-items:center;text-align:center;padding:16px;overflow:auto}
-#pause h2{font-size:4rem}
+#pause,#end,#reset{position:fixed;inset:0;background:var(--cran);z-index:10;display:grid;place-items:center;text-align:center;padding:16px;overflow:auto}
+#pause h2,#reset h2{font-size:3.6rem}#reset{z-index:11}#reset .big{margin:.6rem auto 1rem}
 #end{background:#5b1230;display:block;place-items:normal;text-align:left}
 #endsky{position:absolute;inset:0;width:100%;height:100%}
 #endin{position:relative;max-width:1500px;margin:auto;padding:clamp(16px,5vw,60px)}
@@ -165,7 +166,8 @@ svg [data-k]{cursor:pointer}
  <div id="body"></div><div id="foot" aria-live="polite"></div>
 </div></div>
 <aside id="notes" hidden><h2>Team notes</h2><textarea id="ntext" aria-label="Your notes" maxlength="2000" placeholder="Your notes. The whole crew can read them."></textarea><div id="onotes"></div><button id="nclose">Close notes</button></aside>
-<div id="pause" hidden><div><h2>Paused</h2><p class="big">Somebody stopped the clock for the whole crew. Anyone can start it again.</p><p class="row" style="justify-content:center"><button class="go" id="unpause">Resume</button><button id="full">Full screen</button><button id="restart">End this game</button></p><p id="rsure" hidden>This ends the game for everyone and opens a new lobby. <button id="ryes">Yes, end it</button></p></div></div>
+<div id="pause" hidden><div><h2>Paused</h2><p class="big">Somebody stopped the clock for the whole crew. Anyone can start it again.</p><p class="row" style="justify-content:center"><button class="go" id="unpause">Resume</button><button id="full">Full screen</button><button id="restart">Reset the game</button></p></div></div>
+<div id="reset" role="dialog" aria-modal="true" aria-labelledby="rstT" hidden><div><h2 id="rstT">Reset the game?</h2><p class="big" id="rstP"></p><p class="row" style="justify-content:center"><button class="go" id="rKeep">Reset and keep the crew</button><button id="rClear">Reset and clear all names</button><button id="rNo">Never mind</button></p></div></div>
 <div id="toast" role="status" hidden></div>
 <section id="end" hidden><svg id="endsky" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg><div id="endin"></div></section>
 
@@ -200,7 +202,7 @@ const BACKEND=(()=>{
  const problem=!cfg.url||/PASTE_/.test(url+key)?'Setup is not finished. Open config.js and replace both PASTE values with the Project URL and publishable key from Supabase.'
   :/^sb_secret_/.test(key)||role==='service_role'?'Stop: config.js has the SECRET key in it. Replace it with the publishable key, then rotate the secret key in Supabase, because anyone could have read it.'
   :!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)&&!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(url)?'The url in config.js does not look right. It should look like https://abcdefgh.supabase.co with nothing after it.':'';
- const h=decodeURIComponent(location.hash.slice(1)).toLowerCase(),room=/^[a-z0-9-]{3,40}$/.test(h)?h:'main-room';
+ const h=decodeURIComponent(location.hash.slice(1)).toLowerCase(),room='s7-'+(/^[a-z0-9-]{3,36}$/.test(h)?h:'main-room');
  const err=(c,m)=>Object.assign(new Error(m||c),{code:c});
  const okPath=p=>typeof p==='string'&&/^[A-Za-z0-9_/-]{3,120}$/.test(p),plain=o=>o&&typeof o==='object'&&!Array.isArray(o);
  const freeze=o=>{if(o&&typeof o==='object'&&!Object.isFrozen(o)){Object.values(o).forEach(freeze);Object.freeze(o)}return o};
@@ -289,7 +291,7 @@ const toy={
  k:ok=>D('M50 2 82 34 50 70 18 34Z',BL,`stroke="${W}" stroke-width="4"`)+L('M50 4V68M20 34H80',FR,3)+(ok?L('M50 70c14 8-14 14 0 26',W,4)+D('M40 76 60 84M42 92 60 86',W,`stroke="${RO}" stroke-width="7"`):''),
  t:ok=>D('M10 46c0-18 80-18 80 0 0 16-30 26-40 48C40 72 10 62 10 46Z',CL,`stroke="${W}" stroke-width="4"`)+L('M14 52c20 10 52 10 72 0',FR,5)+(ok?R(45,10,10,24,W)+R(36,4,28,10,RO,5,`stroke="${W}" stroke-width="3"`):'')
 };
-const SHELF=['drTrkdt','rDtrdkRr','tdKrtDd','rTdkrtR'],SHOPEN=[null,'nut','tickets','music'];
+const SHELF=['dkrtdDr','tdRrkdkr','rdKtrkd','dTdkrRk'],SHOPEN=[null,'nut','tickets','music'];
 const toyAt=(ch,x,y,s)=>G(x,y,s/100,toy[ch.toLowerCase()](ch===ch.toLowerCase()));
 
 /* clock face */
@@ -332,36 +334,37 @@ const land=(win)=>{
  +pine(330,800,1.7,'#3d0f28')+pine(1260,790,1.8,'#3d0f28')+(win?sled(1000,290,1.25):'')};
 
 /* ---------- puzzle data ---------- */
-const TUBE={W:6,H:5,t:'LLLLLLLLLLLLLLLLLLLLLILLILIILL',st:{2:['scale','Scale'],15:['stamp','Stamper'],26:['dryer','Dryer']},sol:[0,6,7,1,2,8,9,15,14,20,19,25,26,27,28,22,23,29]};
-const WT={Star:8,Bell:3,Tree:6,Mitten:9,Candle:4},WORDER=['Tree','Bell','Mitten','Candle','Star'];
+const TUBE={W:6,H:5,t:'LLIILILLILLLLLLLLLLLLLLLLLLLLL',st:{3:['scale','Scale'],14:['stamp','Stamper'],27:['dryer','Dryer']},sol:[0,6,7,1,2,3,4,10,9,15,14,20,21,27,28,22,23,29]};
+const WT={Star:5,Bell:7,Tree:2,Mitten:4,Candle:9},WORDER=['Bell','Candle','Tree','Star','Mitten'];
 const LET=[
- ['Pia','Tromsø','9 Dec','Dear Santa, please bring my sister a quieter hobby. She practises the trumpet in the bath. My dogs eventually got used to it and now they howl along.'],
- ['Otto','Galway','30 Nov','Dear Santa, my brother Keith reeled in a huge trout and wants you to have it. Please act happy about it. He wrapped it himself.'],
- ['Milo','Lima','12 Dec','Dear Santa, what happens if I venture downstairs while you are eating? Asking for a friend. The friend is also called Milo.'],
- ['Ada','Leeds','3 Dec','Dear Santa, my freight train lost a wheel, so now it only turns left. Dad calls it a feature. I would like the other wheel back.'],
- ['Wren','Halifax','1 Dec','Dear Santa, the new sled is half ours and half belongs to the neighbours. Could you leave a spare so the arguing stops?']];
-const RUNE={C:[2,1],D:[0,3],F:[1,3],G:[3,0],K:[1,1],T:[0,2],H:[2,3],L:[1,0],N:[3,1],P:[2,0],R:[3,3],S:[1,2]};
-const RA=['C','D','F','G','K','T'],RB=['H','L','N','P','R','S'];
+ ['Pia','Tromsø','2 Dec','Dear Santa, please bring my sister a quieter hobby. She practises the trumpet in the bath. My dogs eventually got used to it and now they howl along.'],
+ ['Otto','Galway','11 Dec','Dear Santa, my brother Keith reeled in a huge trout and wants you to have it. Please act happy about it. He wrapped it himself.'],
+ ['Milo','Lima','29 Nov','Dear Santa, what happens if I venture downstairs while you are eating? Asking for a friend. The friend is also called Milo.'],
+ ['Ada','Leeds','8 Dec','Dear Santa, my freight train lost a wheel, so now it only turns left. Dad calls it a feature. I would like the other wheel back.'],
+ ['Wren','Halifax','5 Dec','Dear Santa, the new sled is half ours and half belongs to the neighbours. Could you leave a spare so the arguing stops?']];
+const RUNE={B:[2,1],D:[0,3],G:[1,3],K:[3,0],M:[1,1],P:[0,2],F:[2,3],H:[1,0],L:[3,1],N:[2,0],S:[3,3],T:[1,2]};
+const RA=['B','D','G','K','M','P'],RB=['F','H','L','N','S','T'];
 const rune=(l,r,x=0,y=0,s=1,c=W)=>G(x,y,s,L('M50 6V94'+times(l,i=>`M50 ${30+i*22}L20 ${14+i*22}`)+times(r,i=>`M50 ${30+i*22}L80 ${14+i*22}`),c,8));
-const NK=[[2,3,5],[1,3,4],[2,3,4],[3,5],[2,3]],NS=[3,1,3,0,1],NSOL=[2,1,3,1,2];
+const NK=[[2,3,5],[1,3,4],[2,3,4],[3,5],[2,3]],NS=[2,1,1,1,1],NSOL=[1,2,1,2,1];
 const ELF=['Juniper','Fennel','Pip','Tansy','Rook'],TOYS=['Train','Drum','Kite','Bear','Robot'];
-const TSOL={e1:'Tansy',e2:'Rook',e3:'Pip',e4:'Juniper',e5:'Fennel',t1:'Kite',t2:'Drum',t3:'Bear',t4:'Train',t5:'Robot'};
-const TIX=[['Juniper, about glue','Pip keeps borrowing my glue. Pip\'s bench is right beside mine, on the side with the lower number.'],
- ['Drum, will not stop','Tried switching it off and on again. Moved it to a lower numbered bench than the bear so the bear can sleep.'],
+const TSOL={e1:'Fennel',e2:'Juniper',e3:'Pip',e4:'Rook',e5:'Tansy',t1:'Robot',t2:'Train',t3:'Bear',t4:'Drum',t5:'Kite'};
+const TIX=[['Tansy, first one in','Took bench 5, the one closest to the biscuits.'],
+ ['Juniper, about glue','Pip keeps borrowing my glue. Pip\'s bench is right beside mine, on the side with the higher number.'],
+ ['Drum, will not stop','Tried switching it off and on again. Moved it to a higher numbered bench than the bear so the bear can sleep.'],
  ['Robot, walks into walls','Only ever put it on an end bench. Fewer things to walk into there.'],
  ['Kite, tangled','Rook\'s bench is the only one between the kite and Pip.'],
  ['Fennel, sneezing','Allergic to Rook\'s varnish. Keep at least two benches between us.'],
  ['Bear, missing an ear','Juniper is not on this job. Juniper lost the ear.']];
-const MELODY='CABBAGE';
+const MELODY='FEEDBAG';
 const DIFF=[[354,38,44],[172,128,34],[250,120,34],[251,322,36],[150,262,54],[350,262,54],[62,360,46],[460,392,38]];
-const PIC=['..###...','..####..','..####..','..####.#','..######','..#####.','..####..','.######.'].map(r=>[...r].map(c=>c==='#'?1:0));
+const PIC=['...##...','..####..','..####..','..####..','.######.','.######.','########','...##...'].map(r=>[...r].map(c=>c==='#'?1:0));
 const runs=l=>{const r=[];let c=0;for(const x of l){if(x===1)c++;else if(c){r.push(c);c=0}}if(c)r.push(c);return r.length?r:[0]};
-const HOOK=['star','stocking','key','mitten','bell','mug'];
-const LAMP=['star','moon','tree','bell','heart'],LN=['Star','Moon','Tree','Bell','Heart'],SEQ=[1,4,0,3,1,2,4,2,0];
-const DEER=['Blitzen','Comet','Cupid','Dancer','Dasher','Donner','Prancer','Vixen'],HSOL=['Comet','Vixen','Prancer','Cupid','Donner','Blitzen','Dasher','Dancer'],BELL=[3,4,2,4,1,3,2,3],WORD='MERIDIAN';
-const CARD=['Dasher and Dancer pull side by side in the same pair. They are not the front pair.','Donner runs directly behind Prancer, on the same side. Prancer is not in the front pair.','Vixen and Cupid both run on the right. Vixen is somewhere ahead of Cupid.','Blitzen runs exactly two pairs behind Comet, on the other side.','Dancer runs on the same side as Cupid, somewhere behind Cupid.'];
-const FLY={W:7,H:5,b:[30,18,3,19],a:28,z:6,sol:[28,29,22,21,14,15,8,7,0,1,2,9,10,17,16,23,24,31,32,25,26,33,34,27,20,13,12,11,4,5,6]};
-const STOP=[8,5,10,1],DIAL=['envelope','top','kettle','shoe'];I.top=toy.t(true);
+const HOOK=['mitten','star','mug','bell','key','stocking'];
+const LAMP=['star','moon','tree','bell','heart'],LN=['Star','Moon','Tree','Bell','Heart'],SEQ=[4,2,0,3,1,2,0];
+const DEER=['Blitzen','Comet','Cupid','Dancer','Dasher','Donner','Prancer','Vixen'],HSOL=['Prancer','Dasher','Donner','Cupid','Dancer','Vixen','Comet','Blitzen'],BELL=[2,2,1,4,2,5,1,6],WORD='RADIANCE';
+const CARD=['Comet and Blitzen pull side by side in the same pair. They are not the front pair.','Dancer runs directly behind Donner, on the same side.','Cupid and Vixen both run on the right. Cupid is somewhere ahead of Vixen.','Blitzen runs exactly two pairs behind Cupid, on the same side.','Dasher runs on the same side as Cupid, somewhere ahead of Cupid.'];
+const FLY={W:7,H:5,b:[32,16,3,15],a:34,z:0,sol:[34,33,26,27,20,19,12,13,6,5,4,11,10,17,18,25,24,31,30,23,22,29,28,21,14,7,8,9,2,1,0]};
+const STOP=[7,9,4,11],DIAL=['envelope','top','kettle','shoe'];I.top=toy.t(true);
 
 const ROOMS=[
  {n:'The mail room',say:'The exit is frozen shut and carved with runes. Split up, look around and open anything with a label.',ids:['tubes','scale','letters','frost'],exit:'frost'},
@@ -411,12 +414,12 @@ function denied(){toast('The connection to the game was lost. Reload to get back
 const CODEC={
  tubes:{init:()=>[...TUBE.t].map((_,i)=>(i*7+2+(i%3))%4),enc:s=>({r:{...s}}),dec:d=>CODEC.tubes.init().map((x,i)=>int(d.r?.[i],0,3,x))},
  scale:{init:()=>({on:[],log:[]}),enc:s=>({on:Object.fromEntries(Object.keys(WT).map(n=>[n,s.on.includes(n)?1:0])),log:Object.fromEntries(s.log.map(l=>[l.replaceAll(' ',''),1]))}),
-  dec:d=>({on:Object.keys(WT).filter(n=>d.on?.[n]===1),log:Object.keys(d.log||{}).map(k=>k.split(/[+=]/).slice(0,3)).filter(a=>a.length===3&&a.every(n=>n in WT)).map(a=>a.join(' + ')+' = '+a.reduce((t,n)=>t+WT[n],0)).sort()})},
+  dec:d=>({on:Object.keys(WT).filter(n=>d.on?.[n]===1),log:Object.keys(d.log||{}).map(k=>k.split(/[+=]/).slice(0,2)).filter(a=>a.length===2&&a.every(n=>n in WT)).map(a=>a.join(' + ')+' = '+a.reduce((t,n)=>t+WT[n],0)).sort()})},
  nut:{init:()=>[...NS],enc:()=>({k:{}}),dec:d=>NS.map((x,i)=>(x+NK.reduce((t,k,j)=>t+(k.includes(i+1)?Object.values(d.k?.[j]||{}).reduce((a,b)=>a+int(b,0,9999,0),0):0),0))%4)},
  tickets:slots(TSOL,[...ELF,...TOYS]),
  harness:slots(Object.fromEntries(HSOL.map((n,i)=>['s'+i,n])),DEER),
  houses:{init:()=>[],enc:s=>({f:Object.fromEntries(s.map(i=>[i,1]))}),dec:d=>DIFF.map((_,i)=>i).filter(i=>d.f?.[i]===1)},
- jugs:{init:()=>({a:[10,0,0],n:0}),enc:s=>({a:[...s.a],n:s.n}),dec:d=>{const a=Array.isArray(d.a)?d.a.map((v,i)=>int(v,0,[10,7,3][i],-99)):[];return a.length===3&&a[0]+a[1]+a[2]===10?{a,n:int(d.n,0,9999,0)}:CODEC.jugs.init()}},
+ jugs:{init:()=>({a:[8,0,0],n:0}),enc:s=>({a:[...s.a],n:s.n}),dec:d=>{const a=Array.isArray(d.a)?d.a.map((v,i)=>int(v,0,[8,5,3][i],-99)):[];return a.length===3&&a[0]+a[1]+a[2]===8?{a,n:int(d.n,0,9999,0)}:CODEC.jugs.init()}},
  sampler:{init:()=>Array(64).fill(0),enc:s=>({c:{...s}}),dec:d=>Array.from({length:64},(_,i)=>int(d.c?.[i],0,2,0))},
  lamps:{init:()=>({plays:0}),enc:s=>({plays:s.plays}),dec:d=>({plays:int(d.plays,0,9999,0)})},
  flight:{init:()=>[FLY.a],enc:s=>({p:[...s]}),dec:d=>{const p=Array.isArray(d.p)?d.p:[];return p.length&&p[0]===FLY.a&&p.every((k,i)=>int(k,0,34,-1)>=0&&!FLY.b.includes(k)&&p.indexOf(k)===i)?[...p]:[FLY.a]}},
@@ -430,7 +433,7 @@ const blocked=id=>{fill(ST[id],CODEC[id].dec(pDoc(id).view()));toast('You are wa
 const save=()=>cur&&sync(cur);
 const resetP=id=>{if(readonly)return blocked(id);pDoc(id).put(CODEC[id].enc(CODEC[id].init()));fill(store(id),CODEC[id].init());show(id)};
 const press=k=>{if(readonly)return blocked('nut');const v=pDoc('nut').view().k?.[k]?.[me.pid]||0;pDoc('nut').patch({k:{[k]:{[me.pid]:v+1}}});fill(ST.nut,CODEC.nut.dec(pDoc('nut').view()))};
-const AUTO={nut:s=>s.every(x=>!x),houses:s=>s.length===8,jugs:s=>s.a[0]===5&&s.a[1]===5,sampler:s=>s.every((v,j)=>(v===1)===!!PIC[j/8|0][j%8]),flight:s=>s.length===35-FLY.b.length&&s.at(-1)===FLY.z};
+const AUTO={nut:s=>s.every(x=>!x),houses:s=>s.length===8,jugs:s=>s.a[0]===4&&s.a[1]===4,sampler:s=>s.every((v,j)=>(v===1)===!!PIC[j/8|0][j%8]),flight:s=>s.length===35-FLY.b.length&&s.at(-1)===FLY.z};
 
 const ok=id=>!!GS?.solved?.[id];
 const crew=()=>Object.entries(who).filter(([p,w])=>/^p[a-z0-9]{8}$/.test(p)&&w&&typeof w.n==='string').map(([p,w])=>({p,n:w.n.slice(0,24)||'Someone',t:+w.t||0,w})).sort((a,b)=>a.t-b.t||(a.p<b.p?-1:1));
@@ -448,7 +451,7 @@ const cap=m=>$('#say').textContent=m;
 let toastT;const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,5500)};
 let penT;const fine=(sec,key)=>{if(readonly||!gid)return;myDoc().patch({pen:{[key||'w'+rnd()]:sec}});who[me.pid]=myDoc().view();$('#pen').textContent='−'+fmt(sec);clearTimeout(penT);penT=setTimeout(()=>$('#pen').textContent='',4000);tick()};
 const say=m=>{if(!readonly)myDoc().patch({last:{t:BACKEND.now(),m}})};
-const wrong=(m,sec=30,did='')=>{if(readonly)return toast('You are watching, so clicks do not count.');myDoc().patch({wrong:(myDoc().view().wrong||0)+1});fine(sec);say((did||'made a wrong guess')+` at the ${P[cur].n.toLowerCase()}. That cost ${sec} seconds.`);tell(m+` That cost ${sec} seconds.`,'bad')};
+const wrong=(m,sec=15,did='')=>{if(readonly)return toast('You are watching, so clicks do not count.');myDoc().patch({wrong:(myDoc().view().wrong||0)+1});fine(sec);say((did||'made a wrong guess')+` at the ${P[cur].n.toLowerCase()}. That cost ${sec} seconds.`);tell(m+` That cost ${sec} seconds.`,'bad')};
 const win=id=>{if(readonly)return toast('You are watching, so clicks do not count.');if(!ok(id)){const x={solved:{[id]:{b:me.pid,t:BACKEND.now()}}};if(id==='word')x.done=BACKEND.now();gameDoc().patch(x);GS=gameDoc().view()}
  paint();if(GS.done)return finish();show(id);tell(P[id].done,'good')};
 const here=()=>{try{net?.presence({p:me.pid,at:P[cur]?cur:hintId||'',r:S.room})?.catch?.(()=>{})}catch{}};
@@ -463,7 +466,7 @@ function keypad(el,{len,set,answer,id,btn='Try the lock',bad='The lock holds.',o
  const k='pad_'+id,v=()=>pads[k]||'';
  el.innerHTML=`<div class="pad"><div class="slots"></div><div class="keys" style="grid-template-columns:repeat(${set.length>12?7:set.length===7?7:5},minmax(0,1fr))">${[...set].map(c=>`<button data-c="${c}">${c}</button>`).join('')}</div><div class="row"><button data-x="del">Delete</button><button data-x="clr">Clear</button><button class="go" data-x="ok">${btn}</button></div></div>`;
  const draw=()=>$('.slots',el).innerHTML=times(len,i=>`<b class="${i===v().length?'cur':''}">${v()[i]||''}</b>`);
- const key=c=>{let s=v();if(c==='del')s=s.slice(0,-1);else if(c==='clr')s='';else if(c==='ok'){if(s.length<len)return tell(`This lock needs ${len} characters.`,'bad');if(s===answer)return win(id);return wrong(bad,30,'tried '+s)}else if(s.length<len&&set.includes(c))s+=c;pads[k]=s;draw()};
+ const key=c=>{let s=v();if(c==='del')s=s.slice(0,-1);else if(c==='clr')s='';else if(c==='ok'){if(s.length<len)return tell(`This lock needs ${len} characters.`,'bad');if(s===answer)return win(id);return wrong(bad,15,'tried '+s)}else if(s.length<len&&set.includes(c))s+=c;pads[k]=s;draw()};
  el.onclick=e=>{const b=e.target.closest('button');if(b)key(b.dataset.c||b.dataset.x)};
  pad=key;draw()}
 const NUM='1234567890',ABC='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -479,7 +482,7 @@ function placer(id,groups,slotHtml,solution,bad){
  body.onclick=e=>{const c=e.target.closest('[data-chip]'),s=e.target.closest('[data-slot]');
   if(c)sel=sel?.x===c.dataset.chip?null:{x:c.dataset.chip,k:c.dataset.kind};
   else if(s){const k=s.dataset.slot;if(sel){if(s.dataset.kind!==sel.k)return tell('That does not belong there.');for(const q in st)if(st[q]===sel.x)delete st[q];st[k]=sel.x;sel=null}else delete st[k];save()}
-  else if(e.target.closest('#chk')){const keys=Object.keys(solution);if(keys.some(q=>!st[q]))return tell('Fill every spot first.','bad');return keys.every(q=>st[q]===solution[q])?win(id):wrong(bad)}
+  else if(e.target.closest('#chk')){const keys=Object.keys(solution);if(keys.some(q=>!st[q]))return tell('Fill every spot first.','bad');const good=keys.filter(q=>st[q]===solution[q]).length;return good===keys.length?win(id):wrong(`${bad} ${good} of ${keys.length} are in the right place.`)}
   else if(e.target.closest('#clr')){for(const q in st)delete st[q];save()}else return;
   draw()};
  draw()}
@@ -488,11 +491,11 @@ function placer(id,groups,slotHtml,solution,bad){
 let lampT,lampBusy=false;
 const fragA=()=>legend(RA),fragB=()=>legend(RB);
 const legend=a=>`<svg viewBox="0 0 620 130" class="fit" style="max-height:8rem">${R(4,4,612,122,'#fff',8)}${a.map((l,i)=>rune(...RUNE[l],14+i*100,12,.72)+T(50+i*100,114,30,l)).join('')}</svg>`;
-const fragC=`<div class="note">My habits followed me from the post office. Everything I write comes out one letter late. <b>Bram T.</b></div>`;
+const fragC=`<div class="note">My habits followed me from the post office. Everything I write comes out one letter late, so when I mean A, I write B. <b>Bram T.</b></div>`;
 const gone=t=>()=>{body.innerHTML=`<p class="lead">${t}</p>`};
 const P={
 tubes:{n:'Tube board',tip:'Click a pipe to turn it.',done:'The canister shoots through all three stations. Half of a rune chart falls out.',
- h:['Work backwards as well as forwards. F5 is a bend, so the canister has to drop into it from F4.','The canister needs C1, then D3, then C5, in that order. The route leaves A1 downwards and turns back up to row 1 almost at once.','Follow this route: A1, A2, B2, B1, C1, C2, D2, D3, C3, C4, B4, B5, C5, D5, E5, E4, F4, F5.'],
+ h:['Work backwards as well as forwards. F5 is a bend, so the canister has to drop into it from F4.','The canister needs D1, then C3, then D5, in that order. The route leaves A1 downwards, turns back up to row 1 almost at once, and runs along it to E1.','Follow this route: A1, A2, B2, B1, C1, D1, E1, E2, D2, D3, C3, C4, D4, D5, E5, E4, F4, F5.'],
  draw(){const st=store('tubes');
   const con=i=>TUBE.t[i]==='I'?[st[i]%2,st[i]%2+2]:[st[i],(st[i]+1)%4];
   const DX=[[0,-1],[1,0],[0,1],[-1,0]];
@@ -506,30 +509,30 @@ tubes:{n:'Tube board',tip:'Click a pipe to turn it.',done:'The canister shoots t
   draw()},
  after(){body.innerHTML=`<p class="lead">Torn chart, first half:</p>${fragA()}`}},
 scale:{n:'Parcel scale',tip:'Click parcels to move them on and off the scale.',done:'The drawer slides open. The other half of a rune chart is inside.',
- h:['Swap one parcel and leave the other two where they are. The change in the reading is the difference between the two you swapped.','There are ten possible trios. Write four or five readings as sums, then subtract one from another until a single parcel is left.','In pounds: Star 8, Bell 3, Tree 6, Mitten 9, Candle 4. The drawer opens with 63948.'],
+ h:['Leave one parcel on the scale and swap the other. The change in the reading is the difference between the two you swapped.','Pick any three parcels and weigh all three pairs. Add the three readings and halve the total: that is all three together. Take away a pair and you are left with the third parcel.','In pounds: Star 5, Bell 7, Tree 2, Mitten 4, Candle 9. The drawer opens with 79254.'],
  draw(){const st=store('scale');const N=Object.keys(WT);
-  body.innerHTML=`<div class="two"><div><div id="sc"></div><b>Readings so far</b><ul class="log" id="lg"></ul></div><div><p class="lead">The scale is stubborn. It only wakes when exactly three parcels are on it. Every parcel weighs a whole number of pounds, from 1 to 9.</p><b>Drawer lock, one weight per seal</b><div class="row">${WORDER.map(n=>`<span style="width:2.5rem;text-align:center">${icon(n.toLowerCase(),40)}</span>`).join('')}</div><div id="kp"></div></div></div>`;
-  const draw=redraw=()=>{const sum=st.on.length===3?st.on.reduce((a,n)=>a+WT[n],0):null;
-   $('#sc').innerHTML=`<svg viewBox="0 0 800 400" class="fit">${D('M220 250h360l-30 34H250Z',BR)}${R(380,284,40,30,W)}${R(280,310,240,84,CR,14)}${R(330,322,140,60,W,8)}${T(400,366,44,sum==null?'zzz':sum,sum==null?'#b98aa0':CL)}${N.map((n,i)=>{const on=st.on.indexOf(n),x=on<0?20+i*158:232+on*116,y=on<0?20:128,s=on<0?1:.86;return `<g data-k="${n}" role="button" tabindex="0" aria-label="${n} parcel" transform="translate(${x} ${y}) scale(${s})">${R(0,20,124,120,['#b5d8e6','#e6a3b0','#f3c99a','#a9cdbb','#cfb3da'][i],8,`stroke="${W}" stroke-width="4"`)}${R(54,20,16,120,FR)}${ic(n.toLowerCase(),30,36,64)}${T(62,132,22,n)}</g>`}).join('')}</svg>`;
+  body.innerHTML=`<div class="two"><div><div id="sc"></div><b>Readings so far</b><ul class="log" id="lg"></ul></div><div><p class="lead">The scale is stubborn. It only wakes when exactly two parcels are on it. Every parcel weighs a whole number of pounds, from 1 to 9.</p><b>Drawer lock, one weight per seal</b><div class="row">${WORDER.map(n=>`<span style="width:2.5rem;text-align:center">${icon(n.toLowerCase(),40)}</span>`).join('')}</div><div id="kp"></div></div></div>`;
+  const draw=redraw=()=>{const sum=st.on.length===2?st.on.reduce((a,n)=>a+WT[n],0):null;
+   $('#sc').innerHTML=`<svg viewBox="0 0 800 400" class="fit">${D('M220 250h360l-30 34H250Z',BR)}${R(380,284,40,30,W)}${R(280,310,240,84,CR,14)}${R(330,322,140,60,W,8)}${T(400,366,44,sum==null?'zzz':sum,sum==null?'#b98aa0':CL)}${N.map((n,i)=>{const on=st.on.indexOf(n),x=on<0?20+i*158:290+on*116,y=on<0?20:128,s=on<0?1:.86;return `<g data-k="${n}" role="button" tabindex="0" aria-label="${n} parcel" transform="translate(${x} ${y}) scale(${s})">${R(0,20,124,120,['#b5d8e6','#e6a3b0','#f3c99a','#a9cdbb','#cfb3da'][i],8,`stroke="${W}" stroke-width="4"`)}${R(54,20,16,120,FR)}${ic(n.toLowerCase(),30,36,64)}${T(62,132,22,n)}</g>`}).join('')}</svg>`;
    $('#lg').innerHTML=st.log.map(l=>`<li>${l}</li>`).join('')||'<li>None yet</li>'};
-  body.onclick=e=>{const g=e.target.closest('[data-k]');if(!g)return;const n=g.dataset.k,i=st.on.indexOf(n);if(i>=0)st.on.splice(i,1);else if(st.on.length>=3)return tell('Three parcels is the limit. Take one off first.','bad');else st.on.push(n);
-   if(st.on.length===3){const o=N.filter(x=>st.on.includes(x)),l=o.join(' + ')+' = '+o.reduce((a,x)=>a+WT[x],0);if(!st.log.includes(l))st.log.push(l);tell(l)}else tell(`${st.on.length} on the scale. It is still asleep.`);save();draw()};
+  body.onclick=e=>{const g=e.target.closest('[data-k]');if(!g)return;const n=g.dataset.k,i=st.on.indexOf(n);if(i>=0)st.on.splice(i,1);else if(st.on.length>=2)return tell('Two parcels is the limit. Take one off first.','bad');else st.on.push(n);
+   if(st.on.length===2){const o=N.filter(x=>st.on.includes(x)),l=o.join(' + ')+' = '+o.reduce((a,x)=>a+WT[x],0);if(!st.log.includes(l))st.log.push(l);tell(l)}else tell(`${st.on.length} on the scale. It is still asleep.`);save();draw()};
   draw();keypad($('#kp'),{len:5,set:NUM,answer:WORDER.map(n=>WT[n]).join(''),id:'scale',bad:'The drawer rattles and stays shut.'})},
  after(){body.innerHTML=`<p class="lead">Torn chart, second half:</p>${fragB()}`}},
 letters:{n:'Mail sack',tip:'Every letter is different. Split them up and read closely.',done:'The sack falls open. A note from Bram is pinned inside the lining.',
- h:['Each letter hides one number. Nobody wrote it with a gap in the right place.','Read across the spaces. In Ada\'s letter the number sits inside a single word. In the others it runs from the end of one word into the next. Then look at the postmarks.','In posting order: Otto 3 (KeiTH REEled), Wren 4 (halF OURs), Ada 8 (frEIGHT), Pia 7 (dogS EVENtually), Milo 5 (iF I VEnture). The code is 34875.'],
- draw(){body.innerHTML=`<div class="cards three">${LET.map(([a,b,c,d])=>`<div class="note" style="padding:.6rem .9rem"><svg viewBox="0 0 300 74" style="width:100%;max-width:14rem">${C(40,37,33,'none',`stroke="${RO}" stroke-width="4"`)}${T(40,36,20,c.split(' ')[0],RO)}${T(40,56,18,c.split(' ')[1],RO)}${L('M84 22q14-12 28 0t28 0 28 0M84 40q14-12 28 0t28 0 28 0',RO,4)}${T(236,44,24,b,W)}</svg><p style="margin:.3rem 0">${d}</p><b>${a}</b></div>`).join('')}<div><p style="margin-bottom:.5rem"><b>Tag on the padlock:</b> each child counted out some biscuits for Santa, then hid the number in their letter. First posted goes first.</p><div id="kp"></div></div></div>`;
-  keypad($('#kp'),{len:5,set:NUM,answer:'34875',id:'letters',bad:'The padlock does not move.'})},
+ h:['Each letter hides one number. Nobody wrote it with a gap in the right place.','Read across the spaces. In Ada\'s letter the number sits inside a single word. In the others it runs from the end of one word into the next. Then look at the postmarks.','In posting order: Milo 5 (iF I VEnture), Pia 7 (dogS EVENtually), Wren 4 (halF OURs), Ada 8 (frEIGHT), Otto 3 (KeiTH REEled). The code is 57483.'],
+ draw(){body.innerHTML=`<div class="cards three">${LET.map(([a,b,c,d])=>`<div class="note" style="padding:.6rem .9rem"><svg viewBox="0 0 300 74" style="width:100%;max-width:14rem">${C(40,37,33,'none',`stroke="${RO}" stroke-width="4"`)}${T(40,36,20,c.split(' ')[0],RO)}${T(40,56,18,c.split(' ')[1],RO)}${L('M84 22q14-12 28 0t28 0 28 0M84 40q14-12 28 0t28 0 28 0',RO,4)}${T(236,44,24,b,W)}</svg><p style="margin:.3rem 0">${d}</p><b>${a}</b></div>`).join('')}<div><p style="margin-bottom:.5rem"><b>Tag on the padlock:</b> each child left some biscuits for Santa and wrote the number as a word, with the gaps between words in the wrong places. Find one number in each letter. First posted goes first.</p><div id="kp"></div></div></div>`;
+  keypad($('#kp'),{len:5,set:NUM,answer:'57483',id:'letters',bad:'The padlock does not move.'})},
  after(){body.innerHTML=`<p class="lead">The note in the lining:</p>${fragC}`}},
 frost:{n:'Frosted door',tip:'One word of five letters.',done:'The ice cracks from top to bottom and the door swings open.',
- h:['You need everything this room has to give: two halves of a chart and one note.','Translate the runes with the chart and you get nonsense. Bram\'s note tells you how to repair it: what he writes is one letter later than what he means.','The runes read F N C F S. Step each one back a letter and you get EMBER.'],
+ h:['You need everything this room has to give: two halves of a chart and one note.','Translate the runes with the chart and you get nonsense. Bram\'s note tells you how to repair it: what he writes is one letter later than what he means.','The runes read T D B S G. Step each one back a letter and you get SCARF.'],
  draw(){const b=f=>f||`<div class="note" style="opacity:.6">Something is still missing here.</div>`;
-  body.innerHTML=`<div class="two even"><div><svg viewBox="0 0 560 150" class="fit">${R(0,0,560,150,BL,10)}${[...'FNCFS'].map((c,i)=>rune(...RUNE[c],20+i*106,22,1.04,'#fff')).join('')}</svg><p class="lead" style="margin-top:.8rem">Five runes are cut deep into the ice. Below them is a lock with five letters.</p><div id="kp"></div></div><div><b>What you have found</b>${b(ok('tubes')&&fragA())}${b(ok('scale')&&fragB())}${b(ok('letters')&&fragC)}</div></div>`;
-  keypad($('#kp'),{len:5,set:ABC,answer:'EMBER',id:'frost',bad:'The ice creaks and holds.'})},
+  body.innerHTML=`<div class="two even"><div><svg viewBox="0 0 560 150" class="fit">${R(0,0,560,150,BL,10)}${[...'TDBSG'].map((c,i)=>rune(...RUNE[c],20+i*106,22,1.04,'#fff')).join('')}</svg><p class="lead" style="margin-top:.8rem">Five runes are cut deep into the ice. Below them is a lock with five letters.</p><div id="kp"></div></div><div><b>What you have found</b>${b(ok('tubes')&&fragA())}${b(ok('scale')&&fragB())}${b(ok('letters')&&fragC)}</div></div>`;
+  keypad($('#kp'),{len:5,set:ABC,answer:'SCARF',id:'frost',bad:'The ice creaks and holds.'})},
  after(){door(1,'Warm air and the smell of sawdust roll in from the next room.')}},
 
 nut:{n:'Nutcracker parade',tip:'Turn the keys until all five face the crew.',done:'All five snap to attention. A shutter rolls up on the toy shelves.',
- h:['Try each key once and write down which soldiers move. One soldier answers to a single key.','Only key B turns soldier 1, and only key C then decides soldier 4. Settle those two first. Four quarter turns bring a soldier back to where it started.','Press Reset, then turn key A twice, B once, C three times, D once and E twice.'],
+ h:['Try each key once and write down which soldiers move. One soldier answers to a single key.','Only key B turns soldier 1, and only key C then decides soldier 4. Settle those two first. Four quarter turns bring a soldier back to where it started.','Press Reset, then turn key A once, B twice, C once, D twice and E once.'],
  draw(){const st=store('nut');
   body.innerHTML=`<p class="lead">Five soldiers, five brass keys. Each key turns more than one soldier by a quarter turn. The parade may begin when every soldier faces you.</p><div id="nt"></div><div class="row" style="justify-content:center">${times(5,i=>`<button data-n="${i}" class="go" style="min-width:5.5rem">Key ${'ABCDE'[i]}</button>`)}<button data-n="r">Reset</button></div>`;
   const draw=redraw=()=>$('#nt').innerHTML=`<svg viewBox="0 0 900 270" class="fit" style="max-height:50vh">${R(0,216,900,50,CR,8)}${st.map((d,i)=>G(30+i*178,4,1.06,nutc(d,COAT[i]))+T(94+i*178,254,26,i+1,'#fff')).join('')}</svg>`;
@@ -537,83 +540,83 @@ nut:{n:'Nutcracker parade',tip:'Turn the keys until all five face the crew.',don
    const k=+b.dataset.n;press(k);draw();if(st.every(x=>!x))win('nut');else tell(`${st.filter(x=>!x).length} of 5 face the crew.`)};
   draw()},after(){body.innerHTML=`<svg viewBox="0 0 900 270" class="fit">${R(0,216,900,50,CR,8)}${COAT.map((c,i)=>G(30+i*178,4,1.06,nutc(0,c))).join('')}</svg><p class="lead">The parade has begun. Check the toy shelves.</p>`}},
 tickets:{n:'Elf repair desk',tip:'Pick a name or a toy, then click the spot where it goes.',done:'All tickets closed, well inside the SLA. A second shutter rolls up on the toy shelves.',
- h:['Start with the kite, Rook and Pip. Those three benches sit in a row, so there are only a few ways they can fit. Juniper then goes right after Pip.','If Rook is on bench 2, Fennel has to be on bench 5. Test that idea against the kite ticket and everything else falls in.','Bench 1: Tansy, kite. Bench 2: Rook, drum. Bench 3: Pip, bear. Bench 4: Juniper, train. Bench 5: Fennel, robot.'],
+ h:['Put Tansy on bench 5 first. Then look at the kite, Rook and Pip: those three benches sit in a row, so there are only a few ways they can fit. Juniper goes right before Pip.','Fennel needs two benches between them and Rook. With Tansy already on 5, the only way that works is Fennel on 1 and Rook on 4. Place the toys after that.','Bench 1: Fennel, robot. Bench 2: Juniper, train. Bench 3: Pip, bear. Bench 4: Rook, drum. Bench 5: Tansy, kite.'],
  draw(){body.innerHTML=`<div class="two even"><div><p class="lead">Five elves, five broken toys, five benches numbered left to right. The night queue is all you have to go on.</p>${TIX.map(([a,b])=>`<div class="note" style="margin-bottom:.45rem;padding:.5rem .8rem"><b>${a}.</b> ${b}</div>`).join('')}</div><div><div id="tray"></div><div id="place"></div><div class="row"><button class="go" id="chk">Close the tickets</button><button id="clr">Clear the benches</button></div></div></div>`;
   placer('tickets',[['Elves','e',ELF],['Toys','t',TOYS]],`<div class="grid5">${times(5,i=>`<b>Bench ${i+1}</b>`)}${times(5,i=>`<button class="slot" data-slot="e${i+1}" data-kind="e" data-ph="elf"></button>`)}${times(5,i=>`<button class="slot" data-slot="t${i+1}" data-kind="t" data-ph="toy"></button>`)}</div>`,TSOL,'At least one ticket bounces back.')},
  after(){body.innerHTML=`<p class="lead">Closed: ${[1,2,3,4,5].map(i=>`bench ${i}, ${TSOL['e'+i]} and the ${TSOL['t'+i].toLowerCase()}`).join('; ')}. Check the toy shelves.</p>`}},
 music:{n:'Silent music box',tip:'It has not made a sound in years. You can still read it.',done:'The little drum turns in silence and the last shutter rolls up on the toy shelves.',
- h:['A music box plays notes, and notes have letter names.','The comb has seven teeth, A at the bottom to G at the top. The middle one is marked D. Watch which end of the card reaches the comb first.','Reading from the comb end, right to left, the holes spell CABBAGE.'],
+ h:['A music box plays notes, and notes have letter names.','The comb has seven teeth, A at the bottom to G at the top. The middle one is marked D. Watch which end of the card reaches the comb first.','Reading from the comb end, right to left, the holes spell FEEDBAG.'],
  draw(){const m=[...MELODY].reverse();
   body.innerHTML=`<div class="two"><div><svg viewBox="0 0 900 430" class="fit">${R(0,20,660,390,'#fff',6,`stroke="${W}" stroke-width="4"`)}${times(7,r=>L(`M10 ${62+r*52}H650`,'#c9dbe4',3))}${m.map((c,i)=>R(44+i*86,44+(6-'ABCDEFG'.indexOf(c))*52,44,36,W,10)).join('')}${R(672,20,100,390,BR,8)}${times(7,r=>R(664,50+r*52,110,24,'#e8eef1',4,`stroke="${W}" stroke-width="3"`)+(r===3?T(718,70+r*52,24,'D'):''))}${D('M800 150h50v-24l44 58-44 58v-24h-50Z',RO)}${T(846,290,24,'card')}${T(846,318,24,'feeds')}${T(846,346,24,'this way')}</svg></div><div><p class="lead">A punched card, a steel comb and a crank. High notes sit at the top and low notes at the bottom, one tooth for each letter from A to G.</p><div class="note">You do not need to hear my tune. You only need to say its name. <b>Bram T.</b></div><div id="kp"></div></div></div>`;
   keypad($('#kp'),{len:7,set:'ABCDEFG',answer:MELODY,id:'music',btn:'Wind it up',bad:'The spring slips back.'})},
- after(){body.innerHTML='<p class="lead">The card reads CABBAGE. Bram was not a romantic man. Check the toy shelves.</p>'}},
+ after(){body.innerHTML='<p class="lead">The card reads FEEDBAG. The reindeer hum it for days. Check the toy shelves.</p>'}},
 shelves:{n:'Toy shelves',draw(){const op=SHOPEN.map(i=>!i||ok(i));tell(`${op.filter(Boolean).length} of 4 shelves are open.`);
   body.innerHTML=`<svg viewBox="0 0 1100 620" class="fit" style="max-height:72vh">${SHELF.map((row,r)=>{const y=r*152;return R(0,y,1100,152,r%2?'#d3e8f1':'#c3dde9')+R(0,y+136,1100,16,WD)+(op[r]?[...row].map((c,i)=>toyAt(c,30+i*133+(r%2)*10,y+18,114)).join(''):R(0,y,1100,136,'#7a2f3c')+times(6,i=>L(`M0 ${y+12+i*22}H1100`,'#5e202c',4))+T(550,y+80,30,'shuttered','#f0c9d0'))}).join('')}</svg>`}},
 count:{n:'Painted door',tip:'Four toys, four digits.',done:'Four bolts slide back and the painted door opens.',
- h:['The numbers come from the toy shelves. Open all three shutters before you trust a count.','Count only toys with all their parts. Look for ducks with one wheel, drums with one stick, kites without tails and tops without handles.','Fit to give: 5 tops, 6 ducks, 8 drums, 3 kites. The code is 5683.'],
+ h:['The numbers come from the toy shelves. Open all three shutters before you trust a count.','Count only toys with all their parts. Look for ducks with one wheel, drums with one stick, kites without tails and tops without handles.','Fit to give: 3 tops, 8 ducks, 7 drums, 6 kites. The code is 3876.'],
  draw(){const n=['nut','tickets','music'].filter(ok).length;body.innerHTML=`<div class="two even"><div><svg viewBox="0 0 560 160" class="fit">${R(0,0,560,160,CR,10)}${[...'tdrk'].map((c,i)=>R(16+i*134,14,124,132,FR,8)+toyAt(c,30+i*134,32,96)).join('')}</svg><div class="note" style="margin-top:.8rem">Count only what is fit to give. A top needs its handle. A duck needs both wheels. A drum needs both sticks. A kite needs its tail. <b>Bram T.</b></div><p>${n<3?`${3-n} of the toy shelves ${n===2?'is':'are'} still shuttered.`:'All the toy shelves are open.'}</p></div><div id="kp"></div></div>`;
-  keypad($('#kp'),{len:4,set:NUM,answer:'5683',id:'count',bad:'Somewhere a toy horn would be laughing at you.'})},
+  keypad($('#kp'),{len:4,set:NUM,answer:'3876',id:'count',bad:'Somewhere a toy horn would be laughing at you.'})},
  after(){door(2,'Cinnamon, woodsmoke and something slightly burnt.')}},
 
-houses:{n:'Gingerbread twins',tip:'Click a difference on either house. A wrong click costs 10 seconds.',done:'The twins match at last. A fuse was baked into the roof.',
+houses:{n:'Gingerbread twins',tip:'Click a difference on either house. A wrong click costs 5 seconds.',done:'The twins match at last. A fuse was baked into the roof.',
  h:['Eight differences. Check the sky, the roof, the door, both windows, the garden and the fence.','Compare the number of smoke puffs, the gumdrops, the round window, the side the doorknob is on, the shutters and the buttons on the snowman.','Smoke, left roof gumdrop, round window, doorknob, left shutter shape, right window cross, snowman buttons, fence picket at the far right.'],
  draw(){const st=store('houses');
   body.innerHTML=`<p class="lead">The baker swears these two are identical. The baker is wrong in eight places.</p><div class="two even" style="gap:.8rem"><div data-h="0"></div><div data-h="1"></div></div>`;
   const draw=redraw=()=>[0,1].forEach(v=>$(`[data-h="${v}"]`).innerHTML=`<svg viewBox="0 0 500 440" class="fit" style="cursor:crosshair">${house(v)}${st.map(i=>C(DIFF[i][0],DIFF[i][1],DIFF[i][2],'none',`stroke="${CL}" stroke-width="8"`)).join('')}</svg>`);
   body.onclick=e=>{const s=e.target.closest('[data-h] svg');if(!s)return;const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(s.getScreenCTM().inverse());
-   const i=DIFF.findIndex(d=>Math.hypot(d[0]-p.x,d[1]-p.y)<d[2]+6);if(i<0)return wrong('Those two spots match.',10);if(st.includes(i))return tell('Already found that one.');st.push(i);save();draw();st.length===8?win('houses'):tell(`${st.length} of 8 found.`)};
+   const i=DIFF.findIndex(d=>Math.hypot(d[0]-p.x,d[1]-p.y)<d[2]+6);if(i<0)return wrong('Those two spots match.',5);if(st.includes(i))return tell('Already found that one.');st.push(i);save();draw();st.length===8?win('houses'):tell(`${st.length} of 8 found.`)};
   draw()},after(){fuse('Found in the roof.')}},
 jugs:{n:'Cocoa for two',tip:'Click a vessel to pick it up, then click where to pour.',done:'Two perfect halves. A fuse was stuck to the bottom of the mug.',
- h:['A pour always goes until one vessel is empty or the other is full. The useful amounts are the leftovers.','Fill the pitcher first. Then keep emptying the pitcher into the mug and the mug into the kettle until only 1 cup is left in the pitcher. Move that 1 cup into the mug.','Kettle to pitcher, pitcher to mug, mug to kettle, pitcher to mug, mug to kettle, pitcher to mug, kettle to pitcher, pitcher to mug, mug to kettle.'],
- draw(){const CAP=[10,7,3],NM=['Kettle','Pitcher','Mug'];const st=store('jugs');let sel=null;
-  body.innerHTML=`<div class="two"><div id="jg"></div><div><p class="lead">The kettle holds 10 cups, the pitcher holds 7 and the mug holds 3. Nothing has markings.</p><div class="note">The day shift and the night shift have stopped speaking. Split the cocoa into two equal halves: 5 cups in the kettle, 5 in the pitcher. Spill nothing.</div><p id="jn"></p><button id="jr">Start over</button></div></div>`;
+ h:['A pour always goes until one vessel is empty or the other is full. The useful amounts are the leftovers.','Fill the pitcher, then fill the mug from it. That leaves 2 cups in the pitcher. Empty the mug into the kettle and move those 2 cups into the mug, so the mug has room for only 1 more.','Kettle to pitcher, pitcher to mug, mug to kettle, pitcher to mug, kettle to pitcher, pitcher to mug, mug to kettle.'],
+ draw(){const CAP=[8,5,3],NM=['Kettle','Pitcher','Mug'];const st=store('jugs');let sel=null;
+  body.innerHTML=`<div class="two"><div id="jg"></div><div><p class="lead">The kettle holds 8 cups, the pitcher holds 5 and the mug holds 3. Nothing has markings.</p><div class="note">The day shift and the night shift have stopped speaking. Split the cocoa into two equal halves: 4 cups in the kettle, 4 in the pitcher. Spill nothing.</div><p id="jn"></p><button id="jr">Start over</button></div></div>`;
   const draw=redraw=()=>{$('#jn').textContent=`Pours so far: ${st.n}`;$('#jg').innerHTML=`<svg viewBox="0 0 800 460" class="fit">${R(0,420,800,40,WD)}${[[40,300,230],[330,230,200],[610,120,150]].map(([x,h,w],i)=>{const y=420-h,f=st.a[i]/CAP[i]*(h-20);return `<g data-k="${i}" role="button" tabindex="0" aria-label="${NM[i]}, ${st.a[i]} of ${CAP[i]} cups">${i?L(`M${x+w-6} ${y+h*.25}c44 0 44 ${h*.5} 0 ${h*.5}`,sel===i?CL:W,14):L(`M${x+40} ${y}c0-70 ${w-80}-70 ${w-80} 0`,sel===i?CL:W,14)}${R(x,y,w,h,'#fff',16)}${R(x+8,420-8-f,w-16,f,'#8a4a35',8)}${f?R(x+8,420-8-f,w-16,Math.min(12,f),'#f2d9c4',6):''}${R(x,y,w,h,'none',16,`stroke="${sel===i?CL:W}" stroke-width="${sel===i?12:7}"`)}${R(x+w/2-58,420-66,116,48,FR,8)}${T(x+w/2,420-34,24,`${st.a[i]} of ${CAP[i]}`)}${T(x+w/2,450,26,NM[i],'#fff')}</g>`}).join('')}</svg>`};
   body.onclick=e=>{if(e.target.id==='jr')return resetP('jugs');const g=e.target.closest('[data-k]');if(!g)return;const i=+g.dataset.k;
    if(sel===null){if(!st.a[i])return tell('That one is empty.');sel=i;tell(`Holding the ${NM[i].toLowerCase()}. Where should it pour?`)}
    else if(sel===i){sel=null;tell('Put back down.')}
-   else{const m=Math.min(st.a[sel],CAP[i]-st.a[i]);if(!m)tell(`The ${NM[i].toLowerCase()} is already full.`);else{st.a[sel]-=m;st.a[i]+=m;st.n++;tell(`Poured ${m} ${m===1?'cup':'cups'}.`)}sel=null;save();if(st.a[0]===5&&st.a[1]===5)return win('jugs')}
+   else{const m=Math.min(st.a[sel],CAP[i]-st.a[i]);if(!m)tell(`The ${NM[i].toLowerCase()} is already full.`);else{st.a[sel]-=m;st.a[i]+=m;st.n++;tell(`Poured ${m} ${m===1?'cup':'cups'}.`)}sel=null;save();if(st.a[0]===4&&st.a[1]===4)return win('jugs')}
    draw()};
   draw()},after(){fuse('Found under the mug.')}},
 sampler:{n:'Unfinished sampler',tip:'Click once to stitch, twice to mark a gap, three times to clear.',done:'The picture is finished, and the hooks on the wall click open.',
- h:['Start with the 8s. A column of 8 is stitched from top to bottom.','Three columns are solid. With those in place, the rows that read 3 and 4 show you which end they grow toward. Mark gaps as you go.','Row by row, stitch these columns. 1: C to E. 2 and 3: C to F. 4: C to F and H. 5: C to H. 6: C to G. 7: C to F. 8: B to G.'],
+ h:['Start with the 8s. Columns D and E are stitched from top to bottom, and row 7 is stitched all the way across.','The 1s and 3s at the edges are already started by row 7. Columns A and H are finished after that row, so the rest of both is empty. Mark gaps as you go.','Row by row, stitch these columns. 1: D and E. 2, 3 and 4: C to F. 5 and 6: B to G. 7: A to H. 8: D and E.'],
  draw(){const st=store('sampler');const rc=PIC.map(runs),cc=PIC[0].map((_,c)=>runs(PIC.map(r=>r[c])));
-  body.innerHTML=`<div class="two"><div id="sm"></div><div><p class="lead">A cross stitch sampler, abandoned halfway. The numbers say how many stitches sit together in each row and column, in order. Separate runs have at least one gap between them.</p><p>So "4 1" means four stitches in a row, a gap, then one more.</p><button id="sr">Unpick everything</button></div></div>`;
+  body.innerHTML=`<div class="two"><div id="sm"></div><div><p class="lead">A cross stitch sampler, abandoned halfway. The number beside each row and above each column says how many stitches it has.</p><p>The stitches in a row or column always sit side by side, with no gaps between them.</p><button id="sr">Unpick everything</button></div></div>`;
   const draw=redraw=()=>$('#sm').innerHTML=`<svg viewBox="0 0 620 640" class="fit" style="max-height:68vh">${cc.map((r,i)=>T(150+i*56,28,24,'ABCDEFGH'[i],'#7c4a60')+r.map((n,j)=>T(150+i*56,100-(r.length-1-j)*30,28,n)).join('')).join('')}${rc.map((r,i)=>T(16,156+i*56,24,i+1,'#7c4a60')+T(108,156+i*56,28,r.join(' '),W,'text-anchor="end" font-weight="700"')).join('')}${times(64,i=>{const x=122+i%8*56,y=118+(i/8|0)*56;return `<g data-k="${i}" role="button" tabindex="0" aria-label="${'ABCDEFGH'[i%8]}${(i/8|0)+1}">${R(x+1,y+1,54,54,st[i]===1?'#f5cdd4':'#fff',4,'stroke="#9fbccb" stroke-width="2"')}${st[i]===1?L(`M${x+12} ${y+12}L${x+44} ${y+44}M${x+44} ${y+12}L${x+12} ${y+44}`,RO,11):st[i]===2?C(x+28,y+28,5,'#8aa9b8'):''}</g>`})}</svg>`;
   body.onclick=e=>{if(e.target.id==='sr')return resetP('sampler');const g=e.target.closest('[data-k]');if(!g)return;const i=+g.dataset.k;st[i]=(st[i]+1)%3;save();draw();if(st.every((v,j)=>(v===1)===!!PIC[j/8|0][j%8]))win('sampler')};
   draw()},
  after(){body.innerHTML=`<svg viewBox="0 0 460 460" class="fit" style="max-height:52vh">${R(0,0,460,460,'#fff',6)}${PIC.map((r,y)=>r.map((v,x)=>v?L(`M${18+x*54} ${18+y*54}l34 34m0-34l-34 34`,RO,11):'').join('')).join('')}</svg><p class="lead" style="margin-top:.8rem">Somebody stitched what they were looking for.</p>`}},
-hooks:{n:'Things on hooks',done:'A fuse drops out of the mitten.',draw(){const o=ok('sampler');tell(o?'Take one. A wrong guess costs 30 seconds.':'The hooks are latched. The sampler on the wall is unfinished, and nothing here moves until it is done.');
+hooks:{n:'Things on hooks',done:'A fuse drops out of the bell.',draw(){const o=ok('sampler');tell(o?'Take one. A wrong guess costs 15 seconds.':'The hooks are latched. The sampler on the wall is unfinished, and nothing here moves until it is done.');
   body.innerHTML=`<svg viewBox="0 0 1000 240" class="fit">${R(0,20,1000,22,WD,6)}${HOOK.map((n,i)=>`<g data-k="${n}" role="button" tabindex="0" aria-label="${n}">${L(`M${90+i*164} 42v20`,W,6)}${R(20+i*164,60,140,170,'#d3e8f1',8)}${ic(n,35+i*164,80,110)}</g>`).join('')}</svg>`;
-  body.onclick=e=>{const g=e.target.closest('[data-k]');if(!g||!o)return;g.dataset.k==='mitten'?win('hooks'):wrong(`The ${g.dataset.k} is only a ${g.dataset.k}.`)}},after(){fuse('Found in the mitten.')}},
+  body.onclick=e=>{const g=e.target.closest('[data-k]');if(!g||!o)return;g.dataset.k==='bell'?win('hooks'):wrong(`The ${g.dataset.k} is only a ${g.dataset.k}.`)}},after(){fuse('Found in the bell.')}},
 lamps:{n:'Dumbwaiter',tip:'',done:'The winch turns, the hatch rises, and there is room for everyone if nobody breathes.',
- h:['Give each person one or two lamps to watch, and have them note when theirs lights up.','The lamps show nine flashes. The sign says dessert comes first tonight, so the last thing you saw is the first thing you press.','Press: Star, Tree, Heart, Tree, Moon, Bell, Star, Heart, Moon.'],
+ h:['Give each person one or two lamps to watch, and have them note when theirs lights up.','The lamps show seven flashes. The sign says dessert comes first tonight, so the last thing you saw is the first thing you press.','Press: Star, Tree, Moon, Bell, Star, Tree, Heart.'],
  draw(){const f=['houses','jugs','hooks'],n=f.filter(ok).length;let inp=[],busy=false,seen=0;lampBusy=false;
   const lamps=(lit=-1)=>`<svg viewBox="0 0 900 230" class="fit" style="max-height:44vh">${R(0,0,900,230,W,14)}${LAMP.map((l,i)=>`<g data-k="${i}" role="button" tabindex="0" aria-label="${LN[i]} lamp">${C(100+i*175,96,76,lit===i?'#fff3d6':'#5a2a41',`stroke="${lit===i?CL:'#8a5670'}" stroke-width="${lit===i?14:6}"`)}<g opacity="${lit===i?1:.55}">${ic(l,62+i*175,58,76)}</g>${T(100+i*175,212,28,LN[i],lit===i?CL:'#e6cfd9')}</g>`).join('')}</svg>`;
   if(n<3){tell('It needs three fuses.');body.innerHTML=`<p class="lead">Five lamps, one hatch and no power. The fuse box has ${n} of 3 fuses.</p><div class="row">${f.map(i=>ok(i)?icon('fuse',110):`<svg viewBox="0 0 100 100" width="110" height="110">${R(10,32,80,36,'none',6,`stroke="#7ba0b3" stroke-width="5" stroke-dasharray="9 8"`)}</svg>`).join('')}</div>${lamps()}`;return}
   const st=store('lamps');seen=st.plays;
   body.innerHTML=`<div class="two even" style="margin-bottom:.7rem"><div class="note" style="margin:0">Kitchen order: repeat what the lamps tell you. Tonight, dessert is served first. <b>Bram T.</b></div><div><button class="go" id="pl"></button> <button id="lc">Clear presses</button><p class="slots" id="ls" style="margin:.5rem 0 0"></p></div></div><div id="lm">${lamps()}</div>`;
   tell('Watch the lamps, then press them.');
-  const dots=()=>{$('#pl').textContent=st.plays?'Play again (15 seconds)':'Play the lamps (first one is free)';$('#ls').innerHTML=times(9,i=>`<b style="width:2.1rem;height:2.1rem;font-size:1rem">${inp[i]==null?'':icon(LAMP[inp[i]],24)}</b>`)};dots();
-  const step=i=>{if(cur!=='lamps')return;if(i>=SEQ.length*2){busy=lampBusy=false;$('#lm').innerHTML=lamps();$('#pl').disabled=false;return tell('That was all nine. Now press them.')}$('#lm').innerHTML=lamps(i%2?-1:SEQ[i/2]);if(!(i%2))tell(`Flash ${i/2+1} of 9`);lampT=setTimeout(()=>step(i+1),i%2?450:950)};
+  const dots=()=>{$('#pl').textContent=st.plays?'Play again':'Play the lamps';$('#ls').innerHTML=times(7,i=>`<b style="width:2.1rem;height:2.1rem;font-size:1rem">${inp[i]==null?'':icon(LAMP[inp[i]],24)}</b>`)};dots();
+  const step=i=>{if(cur!=='lamps')return;if(i>=SEQ.length*2){busy=lampBusy=false;$('#lm').innerHTML=lamps();$('#pl').disabled=false;return tell('That was all seven. Now press them.')}$('#lm').innerHTML=lamps(i%2?-1:SEQ[i/2]);if(!(i%2))tell(`Flash ${i/2+1} of 7`);lampT=setTimeout(()=>step(i+1),i%2?450:950)};
   const run=()=>{seen=st.plays;busy=lampBusy=true;inp=[];dots();$('#pl').disabled=true;tell('Watch closely.');clearTimeout(lampT);lampT=setTimeout(()=>step(0),1200)};
   redraw=()=>{if(st.plays!==seen&&!busy)run()};
   body.onclick=e=>{if(e.target.id==='lc'){inp=[];return dots()}
-   if(e.target.id==='pl'&&!busy){if(st.plays)fine(15,'lamp_'+st.plays);st.plays++;save();if(readonly)return;run();return}
+   if(e.target.id==='pl'&&!busy){st.plays++;save();if(readonly)return;run();return}
    const g=e.target.closest('[data-k]');if(!g||busy)return;const k=+g.dataset.k;inp.push(k);dots();$('#lm').innerHTML=lamps(k);clearTimeout(lampT);lampT=setTimeout(()=>{if(cur==='lamps'&&$('#lm'))$('#lm').innerHTML=lamps()},300);
-   if(inp.length===9){if(inp.every((v,i)=>v===SEQ[8-i]))return win('lamps');inp=[];wrong('The winch grinds and stops.');setTimeout(()=>{if(cur==='lamps'&&!ok('lamps'))dots()},600)}}},
+   if(inp.length===7){if(inp.every((v,i)=>v===SEQ[6-i]))return win('lamps');inp=[];wrong('The winch grinds and stops.');setTimeout(()=>{if(cur==='lamps'&&!ok('lamps'))dots()},600)}}},
  after(){door(3,'Straw, cold air and a great deal of snorting.')}},
 
 harness:{n:'Reindeer stalls',tip:'Pick a reindeer, then click its place in the harness.',done:'Every buckle closes. Eight bells light up, each with a number.',
- h:['Put the cards together. Comet and Blitzen are two pairs apart, and so there are only two ways those can sit front to back.','Prancer is not in front, Dasher and Dancer are not in front, and Cupid, Donner and Blitzen all have somebody ahead of them. That leaves two reindeer for the front pair.','Front to back, left then right: Comet and Vixen, Prancer and Cupid, Donner and Blitzen, Dasher and Dancer.'],
+ h:['Start on the right side. Four reindeer are tied to it by the cards: Dasher, Cupid, Vixen and Blitzen. Work out their order from front to back.','The right side runs Dasher, Cupid, Vixen, Blitzen. Comet sits beside Blitzen. With Prancer in front on the left, only one gap fits Donner with Dancer right behind.','Front to back, left then right: Prancer and Dasher, Donner and Cupid, Dancer and Vixen, Comet and Blitzen.'],
  draw(){const cardsOn=!!GS.cards||crew().length<2;
-  body.innerHTML=`<div class="two even"><div><p class="lead">Eight reindeer, four pairs. Left and right are as the driver sees them, looking forward.</p>${cardsOn?CARD.map((c,i)=>`<div class="note" style="margin-bottom:.45rem;padding:.5rem .8rem"><b>${i+1}.</b> ${c}</div>`).join(''):`<p><b>For your eyes only, until you read it out.</b> Bram split five cards between the crew, and nobody has enough alone.</p><div id="mycards">${cardHTML()}</div><button id="sc">Put all the cards on everyone's screen</button>`}<div id="tray" style="margin-top:.8rem"></div><div class="row"><button class="go" id="chk">Buckle up</button><button id="clr">Unhitch everyone</button></div></div><div id="place"></div></div>`;
-  placer('harness',[['Reindeer','d',DEER]],`<svg viewBox="0 0 400 70" class="fit" style="max-height:4rem">${D('M200 4 236 34H216V66H184V34H164Z',RO)}${T(90,44,24,'Left')}${T(310,44,24,'Right')}</svg><div style="display:grid;grid-template-columns:1fr 5rem 1fr;gap:.45rem;align-items:center;text-align:center">${times(4,r=>`<button class="slot" data-slot="s${r*2}" data-kind="d"></button><b>${['Front','Second','Third','Back'][r]}</b><button class="slot" data-slot="s${r*2+1}" data-kind="d"></button>`)}</div><svg viewBox="0 0 400 110" class="fit" style="max-height:7rem">${D('M110 14h180q14 70-30 80H140Q96 84 110 14Z',CR)}${R(140,26,120,26,CL,8)}${T(200,80,22,'sleigh','#fff')}</svg>`,Object.fromEntries(HSOL.map((n,i)=>['s'+i,n])),'Somebody gets kicked.');
+  body.innerHTML=`<div class="two even"><div><p class="lead">Eight reindeer, four pairs. Left and right are as the driver sees them, looking forward.</p><div class="note" style="padding:.5rem .8rem"><b>Nailed to the stall:</b> Prancer always runs in front, on the left.</div>${cardsOn?CARD.map((c,i)=>`<div class="note" style="margin-bottom:.45rem;padding:.5rem .8rem"><b>${i+1}.</b> ${c}</div>`).join(''):`<p><b>For your eyes only, until you read it out.</b> Bram split five cards between the crew, and nobody has enough alone.</p><div id="mycards">${cardHTML()}</div><button id="sc">Put all the cards on everyone's screen</button>`}<div id="tray" style="margin-top:.8rem"></div><div class="row"><button class="go" id="chk">Buckle up</button><button id="clr">Unhitch everyone</button></div></div><div id="place"></div></div>`;
+  placer('harness',[['Reindeer','d',DEER]],`<svg viewBox="0 0 400 70" class="fit" style="max-height:4rem">${D('M200 4 236 34H216V66H184V34H164Z',RO)}${T(90,44,24,'Left')}${T(310,44,24,'Right')}</svg><div style="display:grid;grid-template-columns:1fr 5rem 1fr;gap:.45rem;align-items:center;text-align:center">${times(4,r=>`<button class="slot" data-slot="s${r*2}" data-kind="d"></button><b>${['Front','Second','Third','Back'][r]}</b><button class="slot" data-slot="s${r*2+1}" data-kind="d"></button>`)}</div><svg viewBox="0 0 400 110" class="fit" style="max-height:7rem">${D('M110 14h180q14 70-30 80H140Q96 84 110 14Z',CR)}${R(140,26,120,26,CL,8)}${T(200,80,22,'sleigh','#fff')}</svg>`,Object.fromEntries(HSOL.map((n,i)=>['s'+i,n])),'Not quite.');
   const b=$('#sc');if(b)b.onclick=()=>{if(readonly)return;gameDoc().patch({cards:true});GS=gameDoc().view();say('put all the cards on screen.');show('harness')}},
- after(){body.innerHTML=`<div class="two"><svg viewBox="0 0 900 520" class="fit" style="max-height:66vh">${HSOL.map((n,i)=>{const x=40+(i>>1)*215,y=i%2?290:30;return G(x+30,y+14,1.12,deer(W,BELL[i]))+T(x+86,y+184,28,n)}).join('')}${times(4,i=>T(126+i*215,512,24,['Front pair','Second pair','Third pair','Back pair'][i],CR))}</svg><div><p class="lead">Top row runs on the left, bottom row on the right.</p><div class="note">Each bell knows its place in a name. Ring them front to back, left before right. <b>Bram T.</b></div></div></div>`}},
+ after(){body.innerHTML=`${bells()}<p class="lead" style="margin-top:.6rem">Numbered in reading order: front pair to back pair, left before right.</p><div class="note">Each bell counts its way along a name. On Donner, bell 1 rings D. <b>Bram T.</b></div>`}},
 flight:{n:'Flight chart',tip:'Click a roof beside the sleigh to fly there. Click an earlier roof to back up.',done:'One clean line over every roof, ending at the North Star.',
- h:['Corners are strict. A1 and G5 each have only two neighbours, so the route has to use both of them.','Leave A5 to the right, then zigzag up columns A and B to the top. Save column G for the climb near the end.','Fly: A5, B5, B4, A4, A3, B3, B2, A2, A1, B1, C1, C2, D2, D3, C3, C4, D4, D5, E5, E4, F4, F5, G5, G4, G3, G2, F2, E2, E1, F1, G1.'],
+ h:['Corners are strict. G1 and A5 each have only two neighbours, so the route has to use both of them.','Leave G5 to the left, then zigzag up columns G and F to the top. Save column A for the climb near the end.','Fly: G5, F5, F4, G4, G3, F3, F2, G2, G1, F1, E1, E2, D2, D3, E3, E4, D4, D5, C5, C4, B4, B5, A5, A4, A3, A2, B2, C2, C1, B1, A1.'],
  draw(){const st=store('flight');const tot=35-FLY.b.length;
-  body.innerHTML=`<div class="two"><div id="fl"></div><div><p class="lead">Fly from the barn at A5 to the North Star at G1.</p><div class="note">Land on every roof exactly once. No diagonals, no second visits, and stay out of the storm clouds. <b>Bram T.</b></div><div class="row"><button id="fu">Back one roof</button><button id="fr">Back to the barn</button></div></div></div>`;
+  body.innerHTML=`<div class="two"><div id="fl"></div><div><p class="lead">Fly from the barn at G5 to the North Star at A1.</p><div class="note">Land on every roof exactly once. No diagonals, no second visits, and stay out of the storm clouds. <b>Bram T.</b></div><div class="row"><button id="fu">Back one roof</button><button id="fr">Back to the barn</button></div></div></div>`;
   const pt=k=>[k%7*100+50,(k/7|0)*100+50];
   const draw=redraw=()=>{$('#fl').innerHTML=`<svg viewBox="-50 -50 760 560" class="fit" style="max-height:66vh">${R(-50,-50,760,560,CR,12)}${times(7,i=>T(i*100+50,-14,28,'ABCDEFG'[i],'#fff'))}${times(5,i=>T(-26,i*100+60,28,i+1,'#fff'))}${times(35,k=>{const[x,y]=pt(k),v=st.includes(k);if(FLY.b.includes(k))return G(x,y,1,C(-18,6,22,'#5f3350')+C(14,8,24,'#5f3350')+C(0,-10,26,'#714363'));return `<g data-k="${k}" role="button" tabindex="0" aria-label="${'ABCDEFG'[k%7]}${(k/7|0)+1}">${R(x-44,y-44,88,88,v?'#ffd9bd':IC,10)}${k===FLY.z?ic('star',x-28,y-28,56):k===FLY.a?D(`M${x-28} ${y+26}v-30l28-24 28 24v30Z`,RO)+R(x-9,y+4,18,22,W):D(`M${x-30} ${y}l30-26 30 26Z`,W)+R(x-22,y,44,26,'#7d94a3')+D(`M${x-32} ${y+2}l32-28 32 28-8 2-24-20-24 20Z`,'#fff')}</g>`})}${L('M'+st.map(k=>pt(k).join(' ')).join('L'),CL,12)}${(([x,y])=>C(x,y,17,W)+C(x,y,10,CL))(pt(st.at(-1)))}</svg>`;tell(`${st.length} of ${tot} roofs.`)};
   body.onclick=e=>{if(e.target.id==='fu'){if(st.length>1)st.pop()}else if(e.target.id==='fr')st.length=1;else{const g=e.target.closest('[data-k]');if(!g)return;const k=+g.dataset.k,l=st.at(-1),i=st.indexOf(k);
@@ -621,19 +624,20 @@ flight:{n:'Flight chart',tip:'Click a roof beside the sleigh to fly there. Click
    save();if(st.length===tot&&st.at(-1)===FLY.z)return win('flight');draw()};
   draw()},after(){body.innerHTML='<p class="lead">The route is set. Every roof gets one visit.</p>'}},
 clocks:{n:'Sleigh dashboard',tip:'Set all four dials, then start the runners.',done:'The runners hum and frost peels off the dashboard.',
- h:['The four pictures on the dials stand for the four rooms you have been through. What did every room have on its wall?','Go back and read the stopped clock in each room. Then read Bram\'s plate again: he wants the hours left until midnight.','The clocks stopped at 8, 5, 10 and 1. Until midnight that leaves 4, 7, 2 and 11. Set the dials to those hours.'],
+ h:['The four pictures on the dials stand for the four rooms you have been through. What did every room have on its wall?','Go back and read the stopped clock in each room. Then read Bram\'s plate again: he wants the hours left until midnight.','The clocks stopped at 7, 9, 4 and 11. Until midnight that leaves 5, 3, 8 and 1. Set the dials to those hours.'],
  draw(){const st=store('clocks');
-  body.innerHTML=`<div class="note" style="max-width:50rem">Brass plate: the sleigh does not care what time it is. It only cares how many hours are left until midnight. <b>Bram T.</b></div><div id="ck"></div><div class="row"><button class="go" id="cg">Start the runners</button></div>`;
+  body.innerHTML=`<div class="note" style="max-width:50rem">Brass plate: every room kept its own clock. The sleigh does not care what time it was there. It only cares how many hours are left until midnight. <b>Bram T.</b></div><div id="ck"></div><div class="row"><button class="go" id="cg">Start the runners</button></div>`;
   const draw=redraw=()=>$('#ck').innerHTML=`<svg viewBox="0 0 1000 420" class="fit" style="max-height:56vh">${R(0,0,1000,420,CR,16)}${st.map((h,i)=>{const x=130+i*247;return ic(DIAL[i],x-36,14,72)+face(x,198,84,h)+[[-1,-54],[1,54]].map(([d,o])=>`<g data-k="${i}" data-d="${d}" role="button" tabindex="0" aria-label="Dial ${i+1} ${d>0?'forward':'back'}">${R(x+o-46,318,92,66,CL,10)}${T(x+o,364,40,d>0?'+':'−')}</g>`).join('')}).join('')}</svg>`;
-  body.onclick=e=>{if(e.target.id==='cg')return st.every((h,i)=>h===12-STOP[i])?win('clocks'):wrong('The runners cough and go quiet.');const g=e.target.closest('[data-k]');if(!g)return;const i=+g.dataset.k;st[i]=(st[i]+ +g.dataset.d+11)%12+1;save();draw()};
+  body.onclick=e=>{if(e.target.id==='cg'){const good=st.filter((h,i)=>h===12-STOP[i]).length;return good===4?win('clocks'):wrong(`The runners cough and go quiet. ${good} of 4 dials are right.`)}const g=e.target.closest('[data-k]');if(!g)return;const i=+g.dataset.k;st[i]=(st[i]+ +g.dataset.d+11)%12+1;save();draw()};
   draw()},after(){body.innerHTML='<p class="lead">The sleigh is awake and counting down with you.</p>'}},
 cards:{n:'My card',draw(){tell('Keep it to yourself until the crew meets the reindeer.');body.innerHTML=`<p class="lead">${crew().length<2?'You are playing alone, so you hold every card.':'Nobody else can see this. It matters in the last room.'}</p><div id="mycards" class="cards">${cardHTML()}</div>`}},
-word:{n:'Barn door',tip:'One word of eight letters.',done:'MERIDIAN. The doors roll back and the whole sky is waiting.',
- h:['The bells in the reindeer stalls have numbers, and the reindeer have names.','Count letters. Bell number 3 on a reindeer means the third letter of that reindeer\'s name. Go front to back, left before right.','coMet, vixEn, pRancer, cupId, Donner, blItzen, dAsher, daNcer. The word is MERIDIAN.'],
+word:{n:'Barn door',tip:'One word of eight letters.',done:'RADIANCE. The doors roll back and the whole sky is waiting.',
+ h:['The bells in the reindeer stalls have numbers, and the reindeer have names.','Count letters. Bell number 2 on Prancer means the second letter of Prancer, which is R. Read the reindeer in the order numbered 1 to 8.','pRancer, dAsher, Donner, cupId, dAncer, vixeN, Comet, blitzEn. The word is RADIANCE.'],
  draw(){const f=[['harness','Reindeer hitched'],['flight','Route charted'],['clocks','Runners started']],r=f.every(([i])=>ok(i));
-  body.innerHTML=`<div class="two even"><div><p class="lead">${r?'All three lanterns are lit. The door is listening.':'Three lanterns hang beside the door. It will not listen until all three are lit.'}</p><svg viewBox="0 0 600 220" class="fit">${f.map(([i,t],j)=>{const x=100+j*200,o=ok(i);return R(x-50,20,100,140,W,12)+R(x-36,40,72,100,o?CL:'#5a2a41',8)+(o?D(`M${x} 56c24 28 20 52 0 56-20-4-24-28 0-56Z`,'#fff3d6'):'')+T(x,196,22,t)}).join('')}</svg>${r?`<div class="note">Eight bells, eight letters, one word. Front to back, left before right. <b>Bram T.</b></div><button id="sb">Look at the bells again</button>`:''}</div><div id="kp"></div></div>`;
+  body.innerHTML=`<div class="two even"><div><p class="lead">${r?'All three lanterns are lit. The door is listening.':'Three lanterns hang beside the door. It will not listen until all three are lit.'}</p><svg viewBox="0 0 600 220" class="fit">${f.map(([i,t],j)=>{const x=100+j*200,o=ok(i);return R(x-50,20,100,140,W,12)+R(x-36,40,72,100,o?CL:'#5a2a41',8)+(o?D(`M${x} 56c24 28 20 52 0 56-20-4-24-28 0-56Z`,'#fff3d6'):'')+T(x,196,22,t)}).join('')}</svg>${r?`<div class="note">Eight bells, eight letters, one word. <b>Bram T.</b></div><p>${HSOL.map((n,i)=>`<b>${i+1}.</b> ${n}, bell ${BELL[i]}`).join('<br>')}</p><button id="sb">Look at the bells again</button>`:''}</div><div id="kp"></div></div>`;
   if(r){keypad($('#kp'),{len:8,set:ABC,answer:WORD,id:'word',btn:'Say the word',bad:'The door pretends not to hear.'});$('#sb').onclick=()=>show('harness')}else tell('Light all three lanterns first.')},after(){finish()}}
 };
+const bells=()=>`<svg viewBox="0 0 1000 470" class="fit" style="max-height:56vh">${HSOL.map((n,i)=>{const x=i%4*250,y=(i/4|0)*238;return R(x+6,y+4,238,226,'#fff',10)+C(x+36,y+34,20,CR)+T(x+36,y+42,24,i+1,'#fff')+G(x+78,y+18,1.12,deer(W,BELL[i]))+T(x+125,y+216,28,n)}).join('')}</svg>`;
 const fuse=t=>body.innerHTML=`<div class="row">${icon('fuse',160)}<p class="lead">One fuse for the dumbwaiter. ${t}</p></div>`;
 const door=(n,t)=>{body.innerHTML=`<p class="lead" style="font-size:1.4rem">${t}</p><button class="go" id="next">Go through to ${ROOMS[n].n.toLowerCase()}</button>`;$('#next').onclick=()=>{go(n);shut()}};
 
@@ -664,7 +668,7 @@ const SCENE=[
  +hot('tubes','Tube board',470,452,R(400,100,320,320,W,12)+R(408,108,304,304,'#234a61',8)+times(9,i=>{const x=430+i%3*96,y=130+(i/3|0)*92;return G(x,y,.72,L(i%2?'M50 2V98':'M50 2V30Q50 50 70 50H98',W,34)+L(i%2?'M50 2V98':'M50 2V30Q50 50 70 50H98',i%4?BR:CL,22))})+L('M340 170H400M720 370H790V-900',W,30)+L('M340 170H400M720 370H790V-900',BR,20))
  +`<g data-fl="clock">${face(890,200,72,STOP[0])}</g>`
  +`<g data-fl="pigeonholes">${R(1000,90,280,330,WD2,6)+times(16,i=>{const x=1012+i%4*66,y=102+(i/4|0)*78;return R(x,y,58,70,W)+(i*7%5?R(x+8,y+22,40,44,['#fff',IC,'#f5cdd4'][i%3],2,`transform="rotate(${i%3*5-5} ${x+28} ${y+40})"`):'')})}</g>`
- +hot('frost','Frosted door',1440,690,R(1322,132,236,512,W,8)+R(1340,150,200,490,'#6f9db3',4)+D('M1340 150h200v130q-40 50-70-10t-60 20-70-30Z',FR)+D('M1340 640v-120q50-40 90 20t110-30v130Z',FR)+[...'FNCFS'].map((c,i)=>rune(...RUNE[c],1352+i*36,340,.4,'#fff')).join('')+R(1384,410,112,44,W,8)+times(5,i=>R(1391+i*20,418,16,28,YE,2))+C(1516,480,11,BR))
+ +hot('frost','Frosted door',1440,690,R(1322,132,236,512,W,8)+R(1340,150,200,490,'#6f9db3',4)+D('M1340 150h200v130q-40 50-70-10t-60 20-70-30Z',FR)+D('M1340 640v-120q50-40 90 20t110-30v130Z',FR)+[...'TDBSG'].map((c,i)=>rune(...RUNE[c],1352+i*36,340,.4,'#fff')).join('')+R(1384,410,112,44,W,8)+times(5,i=>R(1391+i*20,418,16,28,YE,2))+C(1516,480,11,BR))
  +hot('letters','Mail sack',210,850,`<ellipse cx="215" cy="800" rx="170" ry="22" fill="rgba(20,2,12,.4)"/>`+G(128,500,1.1,I.envelope,'')+G(220,478,1,I.envelope)+G(170,450,.9,I.envelope)+D('M90 590q-50 210 40 212h176q88-4 30-212-60 26-122 24T90 590Z','#d9c7b8')+D('M250 612q66-4 86-22 58 208-30 212h-60q60-70 4-190Z','#b79f90')+R(150,650,140,64,CR,8)+T(220,694,36,'XMAS','#fff'))
  +hot('scale','Parcel scale',700,830,table(440,580,530,200)+R(560,606,290,70,WD2,4)+times(5,i=>R(612+i*38,624,28,34,YE,3))+D('M610 520h200l-18 22H628Z',BR)+R(680,542,60,40,CR,6)+crate(650,440,110,80,'#e6a3b0',FR)+crate(460,490,90,90,IC,RO)+crate(860,480,96,100,'#f3c99a',CR))
  +crate(1110,700,150,130,'#a9cdbb',CR)+crate(1150,610,110,90,IC,CL),
@@ -679,14 +683,14 @@ const SCENE=[
 ()=>room('#23727a','#164e55','#54203a','#3f142a')+times(22,i=>L(`M${-380+i*110} -900V620`,'#1d656d',4))+times(16,i=>L(`M-1600 ${-900+i*110-50}H3200`,'#1d656d',4))+glow(600,40)
  +`<g data-fl="window">${pane(70,100,200,230)}</g>`
  +hot('sampler','Sampler',430,380,R(340,84,180,220,WD,6)+R(356,100,148,188,'#fff',2)+times(36,i=>{const on=ok('sampler')?PIC[(i/6|0)+1][i%6+1]:(i*11)%7<2;return on?L(`M${368+i%6*21} ${118+(i/6|0)*26}l12 12m0-12l-12 12`,RO,4):C(374+i%6*21,124+(i/6|0)*26,1.8,'#9fbccb')}))
- +hot('hooks','Things on hooks',770,330,R(580,110,390,16,WD2,5)+HOOK.map((n,i)=>L(`M${612+i*64} 126v18`,W,4)+(n==='mitten'&&ok('hooks')?'':ic(n,583+i*64,144,58))).join(''))
+ +hot('hooks','Things on hooks',770,330,R(580,110,390,16,WD2,5)+HOOK.map((n,i)=>L(`M${612+i*64} 126v18`,W,4)+(n==='bell'&&ok('hooks')?'':ic(n,583+i*64,144,58))).join(''))
  +`<g data-fl="clock">${face(1110,200,70,STOP[2])}</g>`
  +hot('houses','Gingerbread twins',290,830,table(40,620,520,170)+[0,1].map(v=>`<svg x="${62+v*244}" y="408" width="232" height="212" viewBox="0 0 500 440">${house(v)}</svg>`).join(''))
  +hot('jugs','Cocoa for two',880,830,R(650,520,470,260,W,12)+R(650,520,470,22,'#5f7f8b',8)+R(690,580,180,150,'#54203a',10)+R(704,594,152,100,CL,6)+D('M716 694q20-60 40-20t40-30 46 50Z',YE)+times(4,i=>C(920+i*48,570,14,BR))+R(900,610,190,130,'#54203a',10)+G(690,380,1.45,I.kettle)+R(880,420,80,100,IC,10)+L('M958 440c30 0 30 50 0 50',IC,10)+R(1010,460,52,60,FR,8)+L('M1060 474c20 0 20 30 0 30',FR,8))
  +hot('lamps','Dumbwaiter',1400,720,R(1230,84,340,580,W,12)+R(1246,100,308,84,'#4a1330',8)+LAMP.map((l,i)=>C(1282+i*59,142,25,'#6b3a53')+ic(l,1266+i*59,126,32)).join('')+R(1256,200,288,444,'#9a5a38',6)+R(1276,220,248,404,'#b9764a',4)+times(6,i=>L(`M1276 ${280+i*62}H1524`,'#9a5a38',5))+R(1350,560,100,16,W,8)+R(1300,236,200,56,FR,6)+T(1400,272,22,'dessert first',CR)),
 ()=>room('#4b2a5e','#321a42','#8a4a35','#74392a')+times(20,i=>L(`M${-400+i*130} -900V620`,'#40234f',6))+L('M-1600 60H3200',W,34)+L('M260 60V-900M1180 60V-900M260 220 100 60M1180 200 1330 60',W,26)+times(40,i=>L(`M${(i*173)%1600} ${690+(i*61)%200}l${i%2?34:-30} ${i%3*5-5}`,'#e0a35c',4))
  +hot('harness','Reindeer stalls',250,690,R(30,250,450,390,W,6)+times(3,i=>G(62+i*142,280,1.12,deer(W)))+R(20,440,470,30,WD,5)+R(20,560,470,30,WD,5)+times(4,i=>R(24+i*148,430,22,212,WD2,3))+R(20,440,470,7,'#8d4a37',4))
- +hot('flight','Flight chart',670,330,R(520,100,300,186,WD2,5)+R(532,112,276,162,CR,3)+times(28,i=>R(546+i%7*36,124+(i/7|0)*36,30,30,(i*5)%9?IC:'#5f3350',5))+ic('star',760,120,34))
+ +hot('flight','Flight chart',670,330,R(520,100,300,186,WD2,5)+R(532,112,276,162,CR,3)+times(28,i=>R(546+i%7*36,124+(i/7|0)*36,30,30,(i*5)%9?IC:'#5f3350',5))+ic('star',548,126,30))
  +`<g data-fl="clock">${face(930,190,68,STOP[3])}</g>`
   +hot('clocks','Sleigh dashboard',800,850,`<ellipse cx="800" cy="800" rx="330" ry="22" fill="rgba(20,2,12,.45)"/>`+L('M500 786H1060q70 0 60-70',BR,16)+L('M610 700v84M960 700v84',BR,12)+D('M520 470q-10 240 120 250h330q120-20 100-230-40-40-60 10-20 70-110 60H700q-80 0-90-90-40-40-90 0Z',CR)+D('M540 640q30 80 100 80h330q90-14 100-120-60 70-200 70H700q-100 0-160-30Z','#6d1b33')+L('M520 470q-10 240 120 250h330q120-20 100-230',YE,7)+R(850,480,150,66,W,12)+times(4,i=>C(874+i*34,513,13,ok('clocks')?CL:FR))+R(690,500,130,60,'#e3b58d',18))
  +hot('word','Barn door',1400,700,R(1226,116,348,532,W,6)+times(2,i=>R(1242+i*160,132,156,512,i?'#8a4a35':'#96533c',3)+L(`M${1254+i*160} 146L${1386+i*160} 388M${1386+i*160} 146L${1254+i*160} 388M${1254+i*160} 400H${1386+i*160}M${1254+i*160} 412L${1386+i*160} 630`,'#6e3527',12))+ic('star',1365,210,70)+R(1330,440,140,44,W,8)+times(8,i=>R(1337+i*16,448,13,28,YE,2))+times(3,i=>R(1300+i*76,520,48,70,W,8)+R(1307+i*76,530,34,50,ok(['harness','flight','clocks'][i])?CL:'#5a2a41',4)))
@@ -720,16 +724,16 @@ const tick=()=>{if(!GS?.on||!inGame)return;
 setInterval(tick,250);
 
 /* hints: whoever opens one opens it for everybody, and it is only charged once */
-const COST=[1,2,4],HN=['A nudge','How it works','The answer'];
+const COST=[0,1,2],HN=['A nudge','How it works','The answer'];
 function hints(id){
- const p=P[id];cur='hint';hintId=id;pad=null;redraw=null;body.onclick=null;clearTimeout(lampT);$('#panel').hidden=false;$('#pHint').hidden=true;$('#who').hidden=true;$('#ptitle').textContent='Hints: '+p.n.toLowerCase();tell('Hints take minutes off the clock. Everyone can read a hint once it is open.');here();
+ const p=P[id];cur='hint';hintId=id;pad=null;redraw=null;body.onclick=null;clearTimeout(lampT);$('#panel').hidden=false;$('#pHint').hidden=true;$('#who').hidden=true;$('#ptitle').textContent='Hints: '+p.n.toLowerCase();tell('The first nudge on each puzzle is free. After that, hints cost minutes. Everyone can read a hint once it is open.');here();
  const n=int(GS.hints?.[id],0,3,0);
- body.innerHTML=p.h.slice(0,n).map((h,i)=>`<div class="note"><b>${HN[i]}.</b> ${h}</div>`).join('')+`<div class="row">${n<3?`<button class="go" id="hn">${HN[n]} (costs ${COST[n]} ${COST[n]>1?'minutes':'minute'})</button>`:`<button class="go" id="hs">Solve it for us</button>`}<button id="hb">Back to the puzzle</button></div>`;
+ body.innerHTML=p.h.slice(0,n).map((h,i)=>`<div class="note"><b>${HN[i]}.</b> ${h}</div>`).join('')+`<div class="row">${n<3?`<button class="go" id="hn">${HN[n]} (${COST[n]?`costs ${COST[n]} ${COST[n]>1?'minutes':'minute'}`:'free'})</button>`:`<button class="go" id="hs">Solve it for us</button>`}<button id="hb">Back to the puzzle</button></div>`;
  $('#hb').onclick=()=>show(id);
- if(n<3)$('#hn').onclick=()=>{if(readonly)return toast('You are watching, so clicks do not count.');gameDoc().patch({hints:{[id]:n+1}});GS=gameDoc().view();fine(COST[n]*60,`h_${id}_${n}`);say('opened a hint for the '+p.n.toLowerCase()+'.');hints(id)};
+ if(n<3)$('#hn').onclick=()=>{if(readonly)return toast('You are watching, so clicks do not count.');gameDoc().patch({hints:{[id]:n+1}});GS=gameDoc().view();if(COST[n])fine(COST[n]*60,`h_${id}_${n}`);say('opened a hint for the '+p.n.toLowerCase()+'.');hints(id)};
  else $('#hs').onclick=()=>{if(id==='word'&&!['harness','flight','clocks'].every(ok))return tell('The three lanterns come first.','bad');if(id==='lamps'&&!['houses','jugs','hooks'].every(ok))return tell('The dumbwaiter needs its three fuses first.','bad');win(id)}}
 function hintMenu(){
- const ids=ROOMS[S.room].ids.filter(i=>!ok(i)&&P[i].h);cur='hint';hintId=null;pad=null;redraw=null;$('#panel').hidden=false;$('#pHint').hidden=true;$('#who').hidden=true;$('#ptitle').textContent='Hints';tell('Hints take minutes off the clock. Everyone can read a hint once it is open.');
+ const ids=ROOMS[S.room].ids.filter(i=>!ok(i)&&P[i].h);cur='hint';hintId=null;pad=null;redraw=null;$('#panel').hidden=false;$('#pHint').hidden=true;$('#who').hidden=true;$('#ptitle').textContent='Hints';tell('The first nudge on each puzzle is free. After that, hints cost minutes. Everyone can read a hint once it is open.');
  body.innerHTML=ids.length?`<p class="lead">Which one has you stuck?</p><div class="row">${ids.map(i=>`<button data-h="${i}">${P[i].n}</button>`).join('')}</div>`:'<p class="lead">Everything in this room is solved.</p>';
  body.onclick=e=>{const b=e.target.closest('[data-h]');if(b)hints(b.dataset.h)}}
 
@@ -743,22 +747,22 @@ function finish(){
  const rank=GS.limit&&l<0?'Santa is calling it fashionably late.':h===0?'Not one hint. Bram would be furious.':h<=4?'Sharp work. Bram is quietly impressed.':'Nobody will ever ask how many hints it took.';
  $('#endsky').innerHTML=land(true);
  $('#endin').innerHTML=`<h1>${head}</h1><div id="stats"><span><b>${fmt(used())}</b>${pens()?'with penalties':'on the clock'}</span>${GS.limit?`<span><b>${fmt(Math.abs(l))}</b>${l>=0?'to spare':'overtime'}</span>`:''}<span><b>${h}</b>${h===1?'hint':'hints'}</span><span><b>${bad}</b>wrong ${bad===1?'try':'tries'}</span></div><p class="big">${rank}</p><p class="big"><b>Puzzles finished by:</b> ${n.map(([a,b])=>`${esc(a)} ${b}`).join(', ')}</p><button class="go" id="again">New game for everyone</button>`;
- $('#end').hidden=false;$('#again').onclick=newGame}
+ $('#end').hidden=false;$('#again').onclick=()=>newGame(false)}
 
 /* ---------- start, lobby, joining ---------- */
 let making=false;
 const sure=async f=>{for(let i=0;;i++)try{return await f()}catch(e){if(i>4||e?.code==='invalid_argument')throw e;await new Promise(r=>setTimeout(r,300*(i+1)+Math.random()*200))}};
-async function newGame(){
+async function newGame(clean=false){
  if(making)return;if(readonly)return toast('You are watching, so you cannot start a game.');making=true;const id='g'+BACKEND.now().toString(36)+rnd();
  try{
   await sure(()=>db.doc('games/'+id).set({on:false,short:false,limit:60,start:0,pausedAt:null,pausedMs:0,done:null,solved:{},hints:{},cards:false}));
   const k=Object.keys(CODEC);for(let i=0;i<k.length;i+=4)await Promise.all(k.slice(i,i+4).map(p=>sure(()=>db.doc(`games/${id}/p/${p}`).set(CODEC[p].enc(CODEC[p].init())))));
-  await sure(()=>db.doc('live/now').set({gid:id}))}
+  await sure(()=>db.doc('live/now').set({gid:id,clean:!!clean,by:me.pid,n:me.n}))}
  catch(e){if(e?.code==='invalid_argument')denied('invalid_argument');else toast('The new game could not be set up. Try again in a moment.')}
  making=false}
 const join=()=>{if(readonly||!gid)return;const w=who[me.pid];joined=true;keepMe();w?myDoc().patch({n:me.n}):myDoc().put({n:me.n,t:BACKEND.now(),pen:{},wrong:0,note:''});who={...who,[me.pid]:myDoc().view()};startScreen();if(GS?.on)enter()};
 const enter=()=>{if(inGame)return;inGame=true;$('#start').hidden=true;$('#game').hidden=false;S.room=top();visited=S.room;paint();cap(ROOMS[S.room].say);here();tick();overlays()};
-const overlays=()=>{if(!inGame||!GS)return;$('#pause').hidden=!GS.pausedAt||!!GS.done;if(GS.pausedAt)$('#rsure').hidden=true};
+const overlays=()=>{if(!inGame||!GS)return;$('#pause').hidden=!GS.pausedAt||!!GS.done;};
 let connMsg='Looking for your crew.';
 function startScreen(){
  if(!$('#sky').innerHTML)$('#sky').innerHTML=land(false);if(inGame)return;
@@ -796,18 +800,19 @@ function onGame(){
   else if(cur==='harness'&&old&&!old.cards&&GS.cards)show('harness')})}
 function onPuzzle(id){
  if(!CODEC[id]||!ST[id])return;const n=CODEC[id].dec(pDoc(id).view());if(JSON.stringify(n)===JSON.stringify(ST[id]))return;
- fill(ST[id],n);whenFree(id,()=>{if(cur===id&&redraw&&!ok(id)){if(id==='scale'&&!readonly&&ST.scale.on.length===3){const o=ST.scale.on,l=o.join(' + ')+' = '+o.reduce((a,x)=>a+WT[x],0);if(!ST.scale.log.includes(l)){ST.scale.log.push(l);sync('scale')}}redraw();if(!ok(id)&&AUTO[id]?.(ST[id]))win(id)}else if(id==='nut'&&S.room===1&&!cur)paint()})}
+ fill(ST[id],n);whenFree(id,()=>{if(cur===id&&redraw&&!ok(id)){if(id==='scale'&&!readonly&&ST.scale.on.length===2){const o=ST.scale.on,l=o.join(' + ')+' = '+o.reduce((a,x)=>a+WT[x],0);if(!ST.scale.log.includes(l)){ST.scale.log.push(l);sync('scale')}}redraw();if(!ok(id)&&AUTO[id]?.(ST[id]))win(id)}else if(id==='nut'&&S.room===1&&!cur)paint()})}
 function onWho(firstTime){
  for(const c of crew()){const l=c.w.last,t=+l?.t||0;if(c.p!==me.pid&&!firstTime&&t>(seenWho[c.p]||0)&&typeof l.m==='string'&&inGame){const m=`${c.n} ${l.m.slice(0,160)}`;toast(m);if(!cur)cap(m)}seenWho[c.p]=Math.max(t,seenWho[c.p]||0)}
  if(!joined&&who[me.pid]&&!readonly){joined=true;me.n=who[me.pid].n||me.n;if(GS?.on)enter()}
  if(inGame){people();if(!$('#notes').hidden)otherNotes();if(cur==='harness'||cur==='cards')whenFree('who',()=>{const b=$('#mycards');if(b)b.innerHTML=cardHTML()})}else startScreen()}
 
 let subs=[];
-function openGame(id){
- subs.forEach(u=>u());subs=[];const rejoin=joined;
+function openGame(id,now={}){
+ subs.forEach(u=>u());subs=[];const was=joined||inGame,rejoin=joined&&now.clean!==true;
+ if(was&&gid&&now.by!==me.pid)toast(`${typeof now.n==='string'&&now.n?now.n.slice(0,24):'Someone'} ${now.clean===true?'cleared the room. Join again to keep playing.':'reset the game.'}`);
  gid=id;GS=null;who={};seenWho={};loaded=false;joined=false;inGame=false;ended=false;lateTold=false;visited=0;S.room=0;cur=null;hintId=null;pad=null;redraw=null;
  for(const k in ST)delete ST[k];for(const k in pads)delete pads[k];
- for(const s of['#end','#pause','#panel','#game','#notes'])$(s).hidden=true;$('#start').hidden=false;startScreen();
+ for(const s of['#end','#pause','#reset','#panel','#game','#notes'])$(s).hidden=true;$('#start').hidden=false;startScreen();
  const dead=e=>denied(e?.code==='invalid_argument'?'revoked':e?.code);
  let w1=true;
  gameDoc().hook=()=>gid===id&&onGame();for(const k in CODEC)pDoc(k).hook=()=>gid===id&&onPuzzle(k);
@@ -820,7 +825,7 @@ async function connect(){
  if(BACKEND.problem){connMsg=BACKEND.problem;return startScreen()}
  BACKEND.ontrouble=m=>{connMsg=m;startScreen()};
  BACKEND.onready=()=>{db=BACKEND.db;net=BACKEND.net;net.onPeers(()=>{if(inGame)people()});
-  db.doc('live/now').onSnapshot(s=>{const id=s.exists?s.data().gid:null;if(typeof id==='string'&&/^g[a-z0-9]{6,40}$/.test(id)){if(id!==gid)openGame(id)}else{loaded=true;startScreen()}})};
+  db.doc('live/now').onSnapshot(s=>{const id=s.exists?s.data().gid:null;if(typeof id==='string'&&/^g[a-z0-9]{6,40}$/.test(id)){if(id!==gid)openGame(id,s.data())}else{loaded=true;startScreen()}})};
  BACKEND.start()}
 
 $('#setup').onsubmit=async e=>{e.preventDefault();
@@ -844,12 +849,14 @@ $('#bPause').onclick=()=>{if(readonly)return;gameDoc().patch({pausedAt:BACKEND.n
 $('#unpause').onclick=()=>{if(readonly)return;const v=gameDoc().view();if(v.pausedAt)gameDoc().patch({pausedMs:(+v.pausedMs||0)+Math.max(0,BACKEND.now()-v.pausedAt),pausedAt:null});GS=gameDoc().view();overlays();tick()};
 $('#invite').onclick=async()=>{const t=location.href;try{await navigator.clipboard.writeText(t);toast('Invite link copied.')}catch{toast('Copy this link: '+t)}};
 $('#full').onclick=()=>{document.documentElement.requestFullscreen?.()?.catch(()=>{})};
-$('#restart').onclick=()=>$('#rsure').hidden=false;$('#ryes').onclick=newGame;
+const resetBox=o=>{const inLobby=!inGame;$('#reset').hidden=!o;if(!o)return;$('#rstT').textContent=inLobby?'Clear the lobby?':'Reset the game?';$('#rstP').textContent=inLobby?'Everyone goes back to the name screen, including anyone who left a tab open. People who are still here can join again.':'This wipes the puzzles, clock, hints and penalties for the whole crew and goes back to the lobby.';$('#rKeep').hidden=inLobby;$('#rClear').textContent=inLobby?'Clear the lobby':'Reset and clear all names';$('#rClear').classList.toggle('go',inLobby);(inLobby?$('#rClear'):$('#rNo')).focus()};
+const doReset=async clean=>{const b=$$('#reset button');b.forEach(x=>x.disabled=true);$('#rstP').textContent='Resetting.';await newGame(clean);b.forEach(x=>x.disabled=false);$('#reset').hidden=true};
+$('#bReset').onclick=$('#restart').onclick=$('#bClear').onclick=()=>resetBox(true);$('#rNo').onclick=()=>resetBox(false);$('#rKeep').onclick=()=>doReset(false);$('#rClear').onclick=()=>doReset(true);
 document.addEventListener('keydown',e=>{
  if(e.target.matches('input,textarea'))return;
- if(e.key==='Escape'){if(!$('#notes').hidden)return notes(false);if(cur)return shut()}
+ if(e.key==='Escape'){if(!$('#reset').hidden)return resetBox(false);if(!$('#notes').hidden)return notes(false);if(cur)return shut()}
  if((e.key==='Enter'||e.key===' ')&&e.target.matches('g[role=button]')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));return}
- if(!pad||!$('#pause').hidden||$('#panel').hidden||e.metaKey||e.ctrlKey||e.altKey)return;
+ if(!pad||!$('#reset').hidden||!$('#pause').hidden||$('#panel').hidden||e.metaKey||e.ctrlKey||e.altKey)return;
  if(e.key==='Backspace'){e.preventDefault();pad('del')}else if(e.key==='Enter'&&!e.target.matches('button'))pad('ok');else if(e.key.length===1)pad(e.key.toUpperCase())});
 
 connect();
